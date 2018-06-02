@@ -11,7 +11,8 @@ def parse_args():
   parser.add_argument('-pos', '--positive_file', type=str, default='./dist/data/input.pos.txt.gz')
   parser.add_argument('-neg', '--negative_file', type=str, default='./dist/data/input.neg.txt.gz')
   parser.add_argument('-o', '--output_dir', type=str, default='./dist/data/sentences', help='Ouput directory')
-  parser.add_argument('-r', '--split_ratio', type=str, default='.8,.1,.1', help="Train/val/test set split ratios. Default: 0.8, 0.1, 0.1")
+  parser.add_argument('-vr', '--val_ratio', type=float, default=.1, help="Ratio to split validation set (default=0.1)")
+  parser.add_argument('-tr', '--val_ratio', type=float, default=.1, help="Ratio to split test set (default=0.1)")
   parser.add_argument('-t', '--task', type=str, default="all", help="Task to execute (including [pre, split, all])")
   parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value (default=1034)')
   return parser.parse_args()
@@ -71,7 +72,7 @@ def writeln_to_files(line, *files):
     if not line.endswith('\n'):
       f.write('\n')
 
-def split_data_to_files(opinions, opinions_sentences, intersect_opinions, train_ratio=0.8, validation_ratio=0.1, test_ratio=0.1, output_prefix="data", profile="pos", rand_seed=1034):
+def split_data_to_files(opinions, opinions_sentences, intersect_opinions, validation_ratio=0.1, test_ratio=0.1, output_prefix="data", profile="pos", rand_seed=1034):
   splitted_file_name_pattern = output_prefix + "_{}_{}.gz"
   train_file = gzip.open(splitted_file_name_pattern.format(profile, "train"), "wt")
   val_file = gzip.open(splitted_file_name_pattern.format(profile, "val"), "wt")
@@ -113,7 +114,7 @@ def split_data_to_files(opinions, opinions_sentences, intersect_opinions, train_
   count_file.close()
   return filtered_opinions_count, filtered_sentences_count
 
-def split_dataset(positive_file, negative_file, output_dir, train_ratio=0.8, validation_ratio=0.1, test_ratio=0.1, rand_seed=1034):
+def split_dataset(positive_file, negative_file, output_dir, validation_ratio=0.1, test_ratio=0.1, rand_seed=1034):
   print("Splitting datasets [{}, {}] into: train({}), validation({}), test({})".format(positive_file, negative_file, train_ratio, validation_ratio, test_ratio))
   output_prefix = os.path.join(output_dir, "data")
 
@@ -134,18 +135,17 @@ def split_dataset(positive_file, negative_file, output_dir, train_ratio=0.8, val
   intersect_opinions = set(pos_opinions).intersection(neg_opinions)
   writeln_to_files("Total common opinions: {}".format(len(intersect_opinions)), info_file)
 
-  filtered_opinions_count, filtered_sentences_count = split_data_to_files(neg_opinions, neg_opinions_sentences, intersect_opinions, train_ratio, validation_ratio, test_ratio, output_prefix, "neg", rand_seed)
+  filtered_opinions_count, filtered_sentences_count = split_data_to_files(neg_opinions, neg_opinions_sentences, intersect_opinions, validation_ratio, test_ratio, output_prefix, "neg", rand_seed)
   writeln_to_files("Total neg opinions filtered count: {}".format(filtered_opinions_count), info_file)
   writeln_to_files("Total neg sentences filtered count: {}".format(filtered_sentences_count), info_file)
-  filtered_opinions_count, filtered_sentences_count = split_data_to_files(pos_opinions, pos_opinions_sentences, intersect_opinions, train_ratio, validation_ratio, test_ratio, output_prefix, "pos", rand_seed)
+  filtered_opinions_count, filtered_sentences_count = split_data_to_files(pos_opinions, pos_opinions_sentences, intersect_opinions, validation_ratio, test_ratio, output_prefix, "pos", rand_seed)
   writeln_to_files("Total pos opinions filtered count: {}".format(filtered_opinions_count), info_file)
   writeln_to_files("Total pos sentences filtered count: {}".format(filtered_sentences_count), info_file)
   print("Done spliting dataset. Result saved at directory {}".format(output_dir))
 
 def main():
   args = parse_args()
-  input_ratio = args.split_ratio.split(',')
-  train_ratio, validation_ratio, test_ratio = float("%.2f" % float(input_ratio[0])), float("%.2f" % float(input_ratio[1])), float("%.2f" % float(input_ratio[2]))
+  train_ratio, validation_ratio, test_ratio = float("%.2f" % float(1 - args.val_ratio - args.test_ratio)), args.val_ratio, args.test_ratio
   if args.task == 'pre':
     preprocess_data(args.positive_file, args.output_dir)
     preprocess_data(args.negative_file, args.output_dir)
