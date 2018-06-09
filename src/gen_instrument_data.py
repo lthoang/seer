@@ -1,6 +1,7 @@
 import numpy as np
 import random
 import os
+import gzip
 
 n_vocab = 300
 n_opinion = 20
@@ -10,11 +11,12 @@ sent_len = 30
 train_ratio = .8
 
 output_dir = 'data/dataset/example'
-train_filename = 'train.txt'
-test_filename = 'test.txt'
-train_with_aspect_filename = 'train_with_aspect.txt'
-test_with_aspect_filename = 'test_with_aspect.txt'
+train_filename = 'train.txt.gz'
+test_filename = 'test.txt.gz'
+train_with_aspect_filename = 'train_with_aspect.txt.gz'
+test_with_aspect_filename = 'test_with_aspect.txt.gz'
 
+np.random.seed(0)
 sequences = np.random.randint(n_opinion + n_aspect, n_vocab, size=(n_sentences, sent_len))
 def gen_sent(seq=[5,6,7,8,9], opinion=1, aspect=3, i_opinion=2, i_aspect=4):
   sent = [str(i) for i in seq]
@@ -34,18 +36,18 @@ aspect_scores = np.random.uniform(1.0, 3.5, n_sentences)
 
 n_train = int(float(train_ratio * n_sentences))
 
-with open(os.path.join(output_dir, train_filename), 'w') as f:
+with gzip.open(os.path.join(output_dir, train_filename), 'wt') as f:
   for sentence in sentences[:n_train]:
     f.write(sentence + '\n')
 
-with open(os.path.join(output_dir, test_filename), 'w') as f:
+with gzip.open(os.path.join(output_dir, test_filename), 'wt') as f:
   for sentence in sentences[n_train:]:
     f.write(sentence + '\n')
 
-with open(os.path.join(output_dir, train_with_aspect_filename), 'w') as f:
+with gzip.open(os.path.join(output_dir, train_with_aspect_filename), 'wt') as f:
   for score, sentence in zip(aspect_scores[:n_train], sentences[:n_train]):
     f.write(str(score) + ' ' + sentence + '\n')
 
-with open(os.path.join(output_dir, test_with_aspect_filename), 'w') as f:
+with gzip.open(os.path.join(output_dir, test_with_aspect_filename), 'wt') as f:
   for score, sentence in zip(aspect_scores[n_train:], sentences[n_train:]):
     f.write(str(score) + ' ' + sentence + '\n')

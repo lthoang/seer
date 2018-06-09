@@ -1,9 +1,11 @@
 import os
+import sys
 import argparse
 import re
-from util import readline, readline_gzip, save_dict
+from util import readline, readline_gzip, save_dict, to_dict
 from tqdm import tqdm
 import json
+from efm_output_parser import EfmOuputParser
 
 HEADER_ARFF_EFM = "\
 @RELATION user-item\n\n\
@@ -14,23 +16,20 @@ HEADER_ARFF_EFM = "\
 @DATA\n"
 
 class SentiresProfileParser():
-  def __init__(self, data_path, pos_file_path, neg_file_path, output_dir_path):
+  def __init__(self, data_path, pos_file_path, neg_file_path, efm_output_path='exported_model'):
     self.data_path = data_path
     self.pos_file_path = pos_file_path
     self.neg_file_path = neg_file_path
-    self.output_dir_path = output_dir_path
     self.review_ids = self._get_reivew_ids(self.data_path)
     self.pos_profile = self._parse(self.pos_file_path)
     self.neg_profile = self._parse(self.neg_file_path)
     self.user_ids, self.item_ids = self._get_ids(self.review_ids)
-    self.efm_data = self._transform_to_efm_arff(self.review_ids)
-    self.context2vec_data = self._transform_to_context2vec_data(self.review_ids)
-    # self.text_completion_data = self._transform_to_text_completion_data(self.review_ids)
+    self.efm_output_path = efm_output_path
 
   def _get_reivew_ids(self, data_path):
     review_ids = set()
-    readline = readline_gzip if os.path.splitext(data_path)[1] == '.gz' else readline
-    for line in tqdm(readline(data_path)):
+    xreadline = readline_gzip if os.path.splitext(data_path)[1] == '.gz' else readline
+    for line in tqdm(xreadline(data_path)):
       json_record = json.loads(line)
       review_ids.add('-'.join([json_record['reviewerID'], json_record['asin'], str(json_record['overall'])]))
     return review_ids
@@ -135,39 +134,71 @@ class SentiresProfileParser():
       item_ids.add(item_id)
     return user_ids, item_ids
 
-  def export_arff(self, filename='efm.arff'):
+  def export_arff(self, output_dir, filename='efm.arff'):
     '''
     Transform profile data into input data of EFM algorithm of 'librec' library
     '''
-    output_file_path = os.path.join(self.output_dir_path, filename)
-    user_id2index = save_dict(self.user_ids, os.path.join(self.output_dir_path, 'user_ids.dic'))
-    item_id2index = save_dict(self.item_ids, os.path.join(self.output_dir_path, 'item_ids.dic'))
+    efm_data = self._transform_to_efm_arff(self.review_ids)
+    output_file_path = os.path.join(output_dir, filename)
+    user_id2index = save_dict(self.user_ids, os.path.join(output_dir, 'user_ids.dic'))
+    item_id2index = save_dict(self.item_ids, os.path.join(output_dir, 'item_ids.dic'))
     with open(output_file_path, 'w') as output_file:
       output_file.write(HEADER_ARFF_EFM)
-      for item in tqdm(self.efm_data.values()):
+      for item in tqdm(efm_data.values()):
         u_id, i_id, rating = user_id2index[item['user_id']], item_id2index[item['item_id']], item['overall']
         feature_sentiment = ' '.join(['{}:{}'.format('_'.join(k.split()), v) for k, v in item['feature_sentiment'].items()])
         output_file.write('{},{},{},{}\n'.format(u_id, i_id, rating, feature_sentiment))
 
-  def export_context2vec(self, filename='context2vec.sentences'):
-    output_file_path = os.path.join(self.output_dir_path, filename)
+  def export_context2vec(self, output_dir, filename='context2vec.sentences'):
+    context2vec_data = self._transform_to_context2vec_data(self.review_ids)
+    output_file_path = os.path.join(output_dir, filename)
     with open(output_file_path, 'w') as output_file:
-      for sentence in tqdm(self.context2vec_data):
+      for sentence in tqdm(context2vec_data):
         output_file.write(sentence + '\n')
+
+  def _transform_to_text_completion(self, reviews_ids):
+    data = []
+    parser = EfmOuputParser(self.efm_output_path)
+    aspect2index = parser.feature_dict
+    item_aspect_quality = parser.item_feature_quality
+    item_id2index = to_dict(self.item_ids)
+    for k, v in self.pos_profile.items():
+      if k not in reviews_ids: continue
+      _, item_id, _ = self._parse_key(k)
+      for aspect, opinions in v.items():
+        try:
+          print(item_id2index[item_id], aspect2index[aspect])
+          score = item_aspect_quality[item_id2index[item_id]][aspect2index[aspect]]
+        except:
+          print(sys.exc_info()[0])
+          score = 0
+        for opinion in opinions['opinions'].values():
+          for sentence in opinion['sentences']:
+            data.append((score, sentence))
+    return data
+
+  def export_text_completion(self, output_dir, filename='scored_sentences'):
+    text_completion_data = self._transform_to_text_completion(self.review_ids)
+    output_file_path = os.path.join(output_dir, filename)
+    with open(output_file_path, 'w') as output_file:
+      for (score, sentence) in text_completion_data:
+        output_file.write(str(score) + ' ' + sentence + '\n')
 
 def parse_args():
   parser = argparse.ArgumentParser()
-  parser.add_argument('-d', '--data', type=str, default='data/raw/train.json')
+  parser.add_argument('-d', '--data', type=str, default='data/raw/train.json.gz')
   parser.add_argument('-pos', '--pos_profile_file', type=str, default='data/sentires/profile/example.pos.profile')
   parser.add_argument('-neg', '--neg_profile_file', type=str, default='data/sentires/profile/example.neg.profile')
+  parser.add_argument('-efm', '--efm_ouput_dir', type=str, default='data/efm_exported_result')
   parser.add_argument('-o', '--output_dir', type=str, default='dist/', help='Ouput directory')
   return parser.parse_args()
 
 def main():
   args = parse_args()
-  parser = SentiresProfileParser(args.data, args.pos_profile_file, args.neg_profile_file, args.output_dir)
-  parser.export_arff()
-  parser.export_context2vec()
+  parser = SentiresProfileParser(args.data, args.pos_profile_file, args.neg_profile_file, args.efm_ouput_dir)
+  # parser.export_arff(args.output_dir)
+  # parser.export_context2vec(args.output_dir)
+  parser.export_text_completion(args.output_dir)
 
 if __name__ == '__main__':
   main()

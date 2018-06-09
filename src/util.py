@@ -1,5 +1,6 @@
 import gzip
 import re
+import numpy as np
 from nltk.tokenize import word_tokenize
 
 
@@ -18,19 +19,37 @@ def readline(path):
     for line in f:
       yield line
 
+def unique(sequence):
+  '''
+  Returns a unique list preserve the order of original list
+  '''
+  seen = set()
+  return [x for x in sequence if not (x in seen or seen.add(x))]
+
 def to_dict(values):
   value2index = {}
-  for i, item in enumerate(set(values)):
+  for i, item in enumerate(unique(values)):
     value2index[item] = i
   return value2index
 
 def save_dict(values, path):
   value2index = {}
   with open(path, 'w') as f:
-    for i, item in enumerate(set(values)):
+    for i, item in enumerate(unique(values)):
       value2index[item] = i
       f.write('%s %d\n' % (item, i))
   return value2index
+
+def load_dict(path, sep=' '):
+  dic = {}
+  with open(path, 'r') as f:
+    for line in f:
+      tokens = line.strip().split(sep)
+      dic[tokens[0]] = tokens[1]
+  return dic
+
+def reverse_key(key_value):
+  return {v:k for k, v in key_value.items()}
 
 def parse_sentence(sentence):
   target_pos = None
@@ -80,3 +99,8 @@ def parse_line(line):
       aspect = aspect_segments.group(2)
       sentence[i] = aspect
   return sentence, opinion_pos, opinion, aspect_pos, aspect, score
+
+def to_one_hot(idx, size):
+  one_hot = np.zeros(size).astype(np.float32)
+  one_hot[int(float(idx))] = 1
+  return one_hot
