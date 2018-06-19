@@ -1,6 +1,7 @@
 import gzip
 import re
 import numpy as np
+from collections import Counter
 from nltk.tokenize import word_tokenize
 
 
@@ -48,57 +49,42 @@ def load_dict(path, sep=' '):
       dic[tokens[0]] = tokens[1]
   return dic
 
+def save_count(values, path):
+  counts = Counter()
+  for v in values:
+    counts[v] += 1
+  with open(path, 'w') as f:
+    for w, count in counts.most_common():
+      f.write('%s %d\n' % (w, count))
+  return counts
+
+def load_count(path, sep=' '):
+  counts = {}
+  with open(path, 'r') as f:
+    for line in f:
+      tokens = line.strip().split(sep)
+      counter[token[0]] = int(tokens[1])
+  return counts
+
 def reverse_key(key_value):
   return {v:k for k, v in key_value.items()}
 
 def parse_sentence(sentence):
-  target_pos = None
-  target_word = None
-  sentence = sentence.strip()
-  segments = OPINION_EXP.match(sentence)
-  if segments is not None:
-    seg_left = re.sub(TAGGED_EXP, r"\1", segments.group(1))
-    target_word = segments.group(2)
-    seg_right = re.sub(TAGGED_EXP, r"\1", segments.group(3))
-    words_left = word_tokenize(seg_left)
-    words_right = word_tokenize(seg_right)
-    words = words_left + [target_word] + words_right
-    target_pos = len(words_left)
-    sentence = [word.lower() for word in words]
-  else:
-    sentence = sentence.split()
-    for i, word in enumerate(sentence):
-      if TARGET_EXP.match(word) != None:
-        target_pos = i
-        if word == '[]':
-          word = None
-        else:
-          word = word[1:-1]
-          target_word = word
-        sentence[i] = word
-  return sentence, target_pos, target_word
-
-def parse_line(line):
   opinion_pos = None
   aspect_pos = None
   opinion = None
   aspect = None
 
-  # get score
-  score = float(line.split()[0])
-  sentence = line.lower().split()[1:]
-  for i, word in enumerate(sentence):
-    opinion_segments = OPINION_EXP.match(word)
-    aspect_segments = ASPECT_EXP.match(word)
-    if opinion_segments is not None:
-      opinion_pos = i
-      opinion = opinion_segments.group(2)
-      sentence[i] = opinion
-    elif aspect_segments is not None:
-      aspect_pos = i
-      aspect = aspect_segments.group(2)
-      sentence[i] = aspect
-  return sentence, opinion_pos, opinion, aspect_pos, aspect, score
+  opinion_segments = OPINION_EXP.match(sentence)
+  if opinion_segments is not None:
+    opinion_pos = len(word_tokenize(re.sub(TAGGED_EXP, r"\1", opinion_segments.group(1))))
+    opinion = opinion_segments.group(2)
+  aspect_segments = ASPECT_EXP.match(sentence)
+  if aspect_segments is not None:
+    aspect_pos = len(word_tokenize(re.sub(TAGGED_EXP, r"\1", aspect_segments.group(1))))
+    aspect = aspect_segments.group(2)
+  sentence = ' '.join(word_tokenize(re.sub(TAGGED_EXP, r"\1", sentence)))
+  return sentence, opinion_pos, opinion, aspect_pos, aspect
 
 def to_one_hot(idx, size):
   one_hot = np.zeros(size).astype(np.float32)

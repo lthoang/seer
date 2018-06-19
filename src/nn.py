@@ -9,10 +9,11 @@ class MLP(chainer.Chain):
   Multi-layer Perceptron
   """
 
-  def __init__(self, n_units, n_out, nonlinearity=F.relu):
+  def __init__(self, n_units, n_out, dropout_ratio=0.0, nonlinearity=F.relu):
     self.n_out = n_out
     self.n_units = n_units
     self.nonlinearity = nonlinearity
+    self.dropout_ratio = dropout_ratio
 
     super(MLP, self).__init__()
     with self.init_scope():
@@ -29,8 +30,8 @@ class MLP(chainer.Chain):
     h = x
     if self.n_units:
       for l in self.hidden_layers:
-        h = self.nonlinearity(l(h))
-    return self.output(h)
+        h = self.nonlinearity(l(F.dropout(h, ratio=self.dropout_ratio)))
+    return self.output(F.dropout(h, ratio=self.dropout_ratio))
 
 class ContinuousBoW(chainer.Chain):
   def __init__(self, n_vocab, n_units, loss_func):

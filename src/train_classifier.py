@@ -31,6 +31,7 @@ def parse_arguments():
   parser.add_argument('--resume', '-r', default='', help='Resume the training from snapshot')
   parser.add_argument('--debug', action='store_true', help='Use tiny datasets for quick run')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
+  parser.add_argument('--drop', type=float, default=0.0, help='Drop out ratio for every layer')
   parser.add_argument('--model', '-m', default='mlpe', help='Model name')
   parser.add_argument('--context_model', '-c', default='data/context_model/example/context2vec/train.txt.gz.model.params')
   parser.add_argument('--seed', '-s', type=int, default=1034, help='Random seed value')
@@ -40,28 +41,39 @@ def parse_arguments():
   print('# Minibatch-size:', args.batchsize)
   print('# epoch:', args.epoch)
   print('Seed value:', args.seed)
+  print('Drop ratio:', args.drop)
   print('')
   return args
 
 def main():
   args = parse_arguments()
+
+  if args.gpu >= 0:
+    cuda.check_cuda_available()
+    cuda.get_device(args.gpu).use()
+
   context_model = ModelReader(args.context_model, args.gpu)
   print('Done load context model')
   set_random_seed(args.seed)
-  train_loader = DataLoader(args.data, context_model)
+  train_loader = DataLoader(args.data, context_model, args.gpu)
+  test_loader = DataLoader(args.test, context_model, args.gpu)
   if args.model == 'mlp1hot':
     train = train_loader.to_multiclass_classification_input()
+    test = test_loader.to_multiclass_classification_input()
   else:
     train = train_loader.to_multiclass_classification_input_embedding()
+    test = test_loader.to_multiclass_classification_input_embedding()
 
   if args.debug:
     train = train[:100]
+    test = test[:100]
 
   batchsize = args.batchsize
   train_iter = iterators.SerialIterator(train, batchsize)
+  test_iter = iterators.SerialIterator(test, batchsize, False, False)
   n_units = args.unit
   n_out = len(train_loader.opinions_dic)
-  model = MLP([n_units], n_out)
+  model = MLP([n_units, n_units], n_out, args.drop)
 
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
@@ -73,8 +85,8 @@ def main():
   updater = training.updaters.StandardUpdater(train_iter, optimizer, device=args.gpu)
   trainer = training.Trainer(updater, (max_epoch, 'epoch'), out=args.out)
   trainer.extend(extensions.LogReport())
-  # trainer.extend(extensions.Evaluator(test_iter, model, device=args.gpu))
-  trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'main/accuracy', 'elapsed_time']))
+  trainer.extend(extensions.Evaluator(test_iter, model, device=args.gpu))
+  trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'main/accuracy', 'validation/main/loss', 'validation/main/accuracy', 'elapsed_time']))
   # trainer.extend(extensions.PlotReport(['main/loss', 'validation/main/loss'], x_key='epoch', file_name='loss.png'))
   # trainer.extend(extensions.PlotReport(['main/accuracy', 'validation/main/accuracy'], x_key='epoch', file_name='accuracy.png'))
   # trainer.extend(extensions.dump_graph('main/loss'))

@@ -2,40 +2,60 @@ import os
 from tqdm import tqdm
 import json
 import argparse
+import numpy as np
 
 class EfmOuputParser():
-  def __init__(self, exported_model_path='./data/exported_model'):
-    self.user_feature_attention_path = os.path.join(exported_model_path, 'user_feature_attention')
-    self.item_feature_quality_path = os.path.join(exported_model_path, 'item_feature_quality')
-    self.feature_dict_path = os.path.join(exported_model_path, 'feature_dict')
-    self.feature_dict = {}
-    self.user_feature_attention = {}
-    self.item_feature_quality = {}
-    self._parse_model()
+  def __init__(self, path='./data/efm_exported_result'):
+    self.user_dict = self.load_dict(os.path.join(path, 'userDict'))
+    self.item_dict = self.load_dict(os.path.join(path, 'itemDict'))
+    self.feature_dict = self.load_dict(os.path.join(path, 'featureDict'))
+    self.X = self.load_sparse_matrix(os.path.join(path, 'X'))
+    self.Y = self.load_sparse_matrix(os.path.join(path, 'Y'))
+    self.U1 = self.load_dense_matrix(os.path.join(path, 'U1'))
+    self.U2 = self.load_dense_matrix(os.path.join(path, 'U2'))
+    self.H1 = self.load_dense_matrix(os.path.join(path, 'H1'))
+    self.H2 = self.load_dense_matrix(os.path.join(path, 'H2'))
+    self.V = self.load_dense_matrix(os.path.join(path, 'V'))
 
-  def _parse_model(self):
-    with open(self.feature_dict_path, 'r') as feature_dict_file:
-      line = feature_dict_file.readline()
-      line = line.strip()[1:-1] # remove open and close brackets '{a=1, b=2} ' => 'a=1, b=2'
-      for pair in tqdm(line.split(',')):
-        value_key = pair.split('=')
-        self.feature_dict[value_key[0].strip()] = value_key[1].strip()
-    with open(self.user_feature_attention_path, 'r') as user_feature_attention_file:
-      line = user_feature_attention_file.readline()
-      for line in tqdm(user_feature_attention_file):
-        parsed = line.strip().split()
-        user_id, feature_id, score = parsed[0], parsed[1], parsed[2]
-        if user_id not in self.user_feature_attention.keys():
-          self.user_feature_attention[user_id] = {}
-        self.user_feature_attention[user_id][feature_id] = score
-    with open(self.item_feature_quality_path, 'r') as item_feature_quality_file:
-      line = item_feature_quality_file.readline()
-      for line in tqdm(item_feature_quality_file):
-        parsed = line.strip().split()
-        item_id, feature_id, score = parsed[0], parsed[1], parsed[2]
-        if item_id not in self.item_feature_quality.keys():
-          self.item_feature_quality[item_id] = {}
-        self.item_feature_quality[item_id][feature_id] = score
+  def load_dict(self, path):
+    result = {}
+    with open(path, 'r') as f:
+      line = f.readline()
+      line = line.strip()[1:-1]
+      for record in tqdm(line.split(',')):
+        tokens = record.split('=')
+        result[tokens[0].strip()] = int(tokens[1].strip())
+    return result
+
+  def load_sparse_matrix(self, path):
+    with open(path, 'r') as f:
+      line = f.readline()
+      tokens = line.strip().split()
+      r, c, n = int(tokens[0]), int(tokens[1]), int(tokens[2])
+      matrix = np.zeros((r, c))
+      for i in range(n):
+        line = f.readline()
+        tokens = line.strip().split()
+        matrix[int(tokens[0])][int(tokens[1])] = float(tokens[2])
+      return matrix
+
+  def load_dense_matrix(self, path):
+    result = []
+    with open(path, 'r') as f:
+      tokens = f.readline().split(':')[1].split('x')
+      r, c = int(tokens[0]), int(tokens[1])
+      for i in tqdm(range(r)):
+        tokens = f.readline().strip()[1:-1].split()
+        values = [float(v) for v in tokens]
+        result.append(values)
+      return np.array(result)
+
+  def getEstimatedX(self):
+    return self.U1.dot(self.V.T)
+
+  def getEstimatedY(self):
+    return self.U2.dot(self.V.T)
+
 
 def parse_args():
   parser = argparse.ArgumentParser()
@@ -45,5 +65,5 @@ def parse_args():
 if __name__ == '__main__':
   args = parse_args()
   data = EfmOuputParser(args.efm_ouput_dir)
-  with open('item_feature_quality_object', 'w') as f:
-    json.dump(data.item_feature_quality, f)
+  print(np.shape(data.getEstimatedX()))
+  print(np.shape(data.getEstimatedY()))

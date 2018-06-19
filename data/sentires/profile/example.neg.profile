@@ -59,9 +59,9 @@ e	22	AZYJE40XW6MFG-B0046RE60I-5.0	6
 f		spl
 o			in	1
 c				5 mm input of your Blackberry or iPhone headphone and microphone and it splits them in two so that you can use the headphone/microphone with your computer (1)
-e	23	A2GM1CXK7HD5MH-B0046RE60I-4.0	3
+e	23	A1DIF19XK0W1UP-B0046RE60I-4.0	3
 f		price
 o			high	1
 c				 The only negative points are its relatively high price and its very thin wires (1)
-e	24	A2WN1QF8GSVHYV-B0046RE60I-5.0	12
+e	24	A1J7YQTQMR4ZEQ-B0046RE60I-5.0	12
 e	25	A19RZ5DV1MUGJ6-B0046RE60I-1.0	6
