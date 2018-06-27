@@ -59,11 +59,11 @@ def save_count(values, path):
   return counts
 
 def load_count(path, sep=' '):
-  counts = {}
+  counts = Counter()
   with open(path, 'r') as f:
     for line in f:
-      tokens = line.strip().split(sep)
-      counter[token[0]] = int(tokens[1])
+      [w, count] = line.strip().split(sep)
+      counts[w] = int(count)
   return counts
 
 def reverse_key(key_value):
@@ -83,8 +83,10 @@ def parse_sentence(sentence):
   if aspect_segments is not None:
     aspect_pos = len(word_tokenize(re.sub(TAGGED_EXP, r"\1", aspect_segments.group(1))))
     aspect = aspect_segments.group(2)
-  sentence = ' '.join(word_tokenize(re.sub(TAGGED_EXP, r"\1", sentence)))
-  return sentence, opinion_pos, opinion, aspect_pos, aspect
+  tokens = word_tokenize(re.sub(TAGGED_EXP, r"\1", sentence))
+  sentence_len = len(tokens)
+  sentence = ' '.join(tokens)
+  return sentence, sentence_len, opinion_pos, opinion, aspect_pos, aspect
 
 def to_one_hot(idx, size):
   one_hot = np.zeros(size).astype(np.float32)

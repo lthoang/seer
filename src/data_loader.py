@@ -1,78 +1,64 @@
+import os
+import csv
 import numpy as np
+from tqdm import tqdm
 from chainer import cuda
 import collections
-from util import readline_gzip, parse_line, to_dict, to_one_hot
-from defs import Toks
+from util import readline_gzip, readline, load_count
+from defs import Toks, WORD_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME
 
 class DataLoader():
-  def __init__(self, path, context_model=None, gpu=-1):
+  def __init__(self, path, trimfreq=0, gpu=-1):
     self.path = path
-    self.context_model = context_model
-    self.data, self.opinions, self.aspects = self._parse(path)
-    self.opinion2count = collections.Counter(self.opinions)
-    self.opinions_dic = to_dict(self.opinion2count.keys())
-    self.aspects_dic = to_dict(self.aspects)
+    self.trimfreq = trimfreq
+    self.trimmed_word2count, self.word2index, self.index2word = self.read_and_trim_vocab(path, trimfreq)
     self.gpu = gpu
-    self.xp = cuda.cupy if gpu >= 0 else np
 
-  def _parse(self, path):
-    print('Parsing data from %s' % path)
-    data = []
-    opinions = []
-    aspects = []
-    for line in readline_gzip(path):
-      parsed = parse_line(line)
-      data.append(parsed)
-      (sentence, opinion_pos, opinion, aspect_pos, aspect, score) = parsed
-      opinions.append(opinion)
-      aspects.append(aspect)
-    print('Done parsing data from path %s' % path)
-    return data, opinions, aspects
+  def read_and_trim_vocab(self, path, trimfreq):
+    word2count = load_count(os.path.join(path, WORD_COUNTS_FILENAME))
+    trimmed_word2count = collections.Counter()
+    index2word = {Toks.UNK: '<UNK>', Toks.BOS: '<BOS>', Toks.EOS: '<EOS>'}
+    word2index = {'<UNK>': Toks.UNK, '<BOS>': Toks.BOS, '<EOS>': Toks.EOS}
+    unknown_counts = 0
+    for word, count in word2count.items():
+      if count >= trimfreq and word.lower() != '<unk>' and word.lower() != '<rw>':
+        ind = len(word2index)
+        word2index[word] = ind
+        index2word[ind] = word
+        trimmed_word2count[ind] = count
+      else:
+        unknown_counts += count
+    trimmed_word2count[word2index['<BOS>']] = 0
+    trimmed_word2count[word2index['<EOS>']] = 0
+    trimmed_word2count[word2index['<UNK>']] = unknown_counts
+    return trimmed_word2count, word2index, index2word
 
-  def to_multiclass_classification_input(self):
-    print('Converting data representation for multiclass classification with 1-hot encoding setting')
-    results = []
-    dic_size = len(self.aspects_dic)
-    for (sentence, opinion_pos, opinion, aspect_pos, aspect, score) in self.data:
-      temp_ = self.xp.concatenate((
-        self.xp.array(to_one_hot(self.aspects_dic[aspect], dic_size)),
-        self.xp.array([score], dtype=self.xp.float32)
-        )).astype(self.xp.float32)
-      if self.context_model is not None:
-        context_v = self.context_model.model.context2vec(sentence, opinion_pos)
-        temp_ = self.xp.concatenate((self.xp.array(temp_), self.xp.array(context_v))).astype(self.xp.float32)
-      results.append((temp_, self.opinions_dic[opinion]))
-    print('Done converting data representation for multiclass classificationwith with 1-hot encoding setting')
-    return results
+  def get_context2vec(self, path):
+    sentences_by_len = {}
+    with open(path, 'r') as f:
+      reader = csv.DictReader(f)
+      for row in tqdm(reader, ascii=True, desc=path):
+        if row['sentence_len'] not in sentences_by_len.keys():
+          sentences_by_len[row['sentence_len']] = []
+        sent_words = row['sentence'].split()
+        assert(len(sent_words) > 1)
+        sent_inds = []
+        for word in sent_words:
+          if word in self.word2index:
+            ind = self.word2index[word]
+          else:
+            ind = self.word2index['<UNK>']
+          sent_inds.append(ind)
+        sentences_by_len[row['sentence_len']].append(sent_inds)
+    return sentences_by_len
 
-  def to_multiclass_classification_input_embedding(self):
-    print('Converting data representation for multiclass classification with word embedding setting')
-    results = []
-    context2vec = self.context_model.model.context2vec
-    w = self.context_model.model.loss_func.W.data
-    word2index = self.context_model.model.word2index
-    if self.context_model is None:
-      raise Exception('Pre-trained context model is not specified!')
-    for (sentence, opinion_pos, opinion, aspect_pos, aspect, score) in self.data:
-      context_v = context2vec(sentence, opinion_pos)
-      aspect_v = w[word2index[aspect]] if aspect in word2index.keys() else w[Toks.UNK]
-      temp_ = self.xp.concatenate((self.xp.array(context_v), self.xp.array(aspect_v), self.xp.array([score], dtype=self.xp.float32))).astype(self.xp.float32)
-      results.append((temp_, self.opinions_dic[opinion]))
-    print('Done converting data representation for multiclass classification with word embedding setting')
-    return results
+  def get_train_context2vec(self):
+    return self.get_context2vec(os.path.join(self.path, TRAIN_FILENAME))
 
-  def to_language_model_input(self):
-    print('Converting data representation for language modeling')
-    if self.context_model is None:
-      raise Exception('Pre-trained context model is not specified!')
-    results = []
-    context2vec = self.context_model.model.context2vec
-    w = self.context_model.model.loss_func.W.data
-    word2index = self.context_model.model.word2index
-    for (sentence, opinion_pos, opinion, aspect_pos, aspect, score) in self.data:
-      context_v = context2vec(sentence, opinion_pos)
-      aspect_v = w[word2index[aspect]]
-      temp_ = self.xp.concatenate((self.xp.array(context_v), self.xp.array(aspect_v), self.xp.array([score], dtype=self.xp.float32)))
-      results.append((temp_, w[word2index[opinion]]))
-    print('Done converting data representation for language modeling')
-    return results
+  def get_test_context2vec(self):
+    return self.get_context2vec(os.path.join(self.path, TEST_FILENAME))
+
+if __name__ == '__main__':
+  import sys
+  loader = DataLoader(sys.argv[1], int(sys.argv[2]))
+  print(loader.get_train_context2vec())
