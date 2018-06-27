@@ -230,7 +230,7 @@ def main():
     export_arff(efm_data, user2index, item2index, args.out)
 
   if args.task == 'tc' or args.task == 'all':
-    efm_parser = EfmOuputParser('./data/efm_exported_result')
+    efm_parser = EfmOuputParser(args.efm_dir)
     test_efm_data = to_arff(test_pos_profile, test_neg_profile)
     export_csv(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)
     export_csv(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)
