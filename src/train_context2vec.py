@@ -17,7 +17,7 @@ from nn import Context2Vec
 from util import readline_gzip
 from random_seed import set_random_seed
 from data_loader import DataLoader
-from defs import NEGATIVE_SAMPLING_NUM
+from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
 class SentenceByLengthIterator(chainer.dataset.Iterator):
   def __init__(self, dataset, batchsize, repeat=True, random_seed=0):
@@ -43,7 +43,7 @@ class SentenceByLengthIterator(chainer.dataset.Iterator):
     i = self.current_position
     i_end = i + self.batchsize
     position = self.df_order[i:i_end]
-    next_batch = self.current_df.take(position, 1)
+    next_batch = self.current_df.take(position, 0)
     if i_end >= len(self.df_order):
       self.current_length_pos += 1
       if self.current_length_pos >= len(self.length_order):
@@ -116,8 +116,8 @@ def main():
   args = parse_arguments()
   set_random_seed(args.random_seed)
   context_word_units = args.unit
-  lstm_hidden_units = 2 * args.unit
-  target_word_units = 2 * args.unit
+  lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * args.unit
+  target_word_units = IN_TO_OUT_UNITS_RATIO * args.unit
 
   if args.gpu >= 0:
     cuda.check_cuda_available()
@@ -146,7 +146,7 @@ def main():
   trainer.extend(extensions.LogReport())
   trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'validation/main/loss', 'elapsed_time']))
   trainer.extend(extensions.ProgressBar())
-  trainer.extend(extensions.snapshot_object(model, 'model_updater_{.updater.epoch}'))
+  trainer.extend(extensions.snapshot_object(model, 'model_epoch_{.updater.epoch}'))
   trainer.run()
 
 
