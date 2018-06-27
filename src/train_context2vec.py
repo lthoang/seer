@@ -1,9 +1,9 @@
+import os
 import argparse
 import collections
 import numpy as np
 import six
 import math
-
 import chainer
 from chainer.backends import cuda
 import chainer.functions as F
@@ -79,14 +79,19 @@ def convert(batch, device):
     batch = cuda.to_gpu(batch)
   return batch
 
+def dump_vocab(filename, word2index):
+  with open(filename, 'w') as f:
+    for k, v in word2index.items():
+      f.write('%s %d\n' % (k, v))
+
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('--indir', '-i', default='data/text_completion', help='Input directory')
   parser.add_argument('--trimfreq', '-tf', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('--ns_power', '-p', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('--dropout', '-do', default=0.0, type=float, help='NN dropout')
-  parser.add_argument('--wordsfile', '-w', default=None, help='Word embeddings output filename')
-  parser.add_argument('--modelfile', '-m', default=None, help='Model output filename')
+  parser.add_argument('--vocab_file', '-v', default='vocab.dic', help='Vocabulary output filename')
+  parser.add_argument('--model_prefix', '-m', default='model_', help='Model output prefix filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
   parser.add_argument('--batchsize', '-b', type=int, default=100, help='Number of examples in each mini-batch')
@@ -146,9 +151,10 @@ def main():
   trainer.extend(extensions.LogReport())
   trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'validation/main/loss', 'elapsed_time']))
   trainer.extend(extensions.ProgressBar())
-  trainer.extend(extensions.snapshot_object(model, 'model_epoch_{.updater.epoch}'))
+  trainer.extend(extensions.snapshot_object(model, args.model_prefix + 'epoch_{.updater.epoch}'))
   trainer.run()
 
+  dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
 
 if __name__ == '__main__':
   main()
