@@ -4,7 +4,7 @@ import chainer
 from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
-from nn import Context2Vec, SentiContext2Vec
+from nn import Context2Vec, SentiContext2Vec, SentiContext2Vec1
 from util import load_dict
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
@@ -49,6 +49,8 @@ class ModelReader():
       model = Context2Vec(deep, self.gpu, len(word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sc2v':
       model = SentiContext2Vec(deep, self.gpu, len(word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    elif params['model_type'] == 'sc2v1':
+      model = SentiContext2Vec1(deep, self.gpu, len(word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
     return w, word2index, index2word, model

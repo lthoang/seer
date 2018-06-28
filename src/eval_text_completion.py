@@ -66,7 +66,7 @@ def test(path, model_reader, top_k, recall_at, gpu):
   rankings = []
   with open(path, 'r') as f:
     reader = csv.DictReader(f)
-    for row in tqdm(reader, ascii=True, desc=path):
+    for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
       if model_reader.params['model_type'] == 'c2v':

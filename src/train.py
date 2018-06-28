@@ -15,7 +15,7 @@ import chainer.optimizers as O
 from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.training import extensions
 
-from nn import Context2Vec, SentiContext2Vec
+from nn import Context2Vec, SentiContext2Vec, SentiContext2Vec1
 from util import readline_gzip
 from random_seed import set_random_seed
 from data_loader import DataLoader
@@ -68,7 +68,7 @@ def get_dataset(args, data_loader):
   if args.context == 'c2v':
     train = data_loader.get_train_context2vec()
     test = data_loader.get_test_context2vec()
-  elif args.context == 'sc2v':
+  elif args.context in ['sc2v', 'sc2v1']:
     train = data_loader.get_train_sentiment_context2vec()
     test = data_loader.get_test_sentiment_context2vec()
   else:
@@ -93,8 +93,10 @@ def get_context_model(args, data_loader):
   loss_func.W.data[...] = 0
   if args.context == 'c2v':
     model = Context2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
-  else:
+  elif args.context == 'sc2v':
     model = SentiContext2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
+  elif args.context == 'sc2v1':
+    model = SentiContext2Vec1(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
   return model
 
 def parse_arguments():
@@ -112,7 +114,7 @@ def parse_arguments():
   parser.add_argument('--out', '-o', default='result', help='Directory to output the result')
   parser.add_argument('--resume', '-r', default='', help='Resume the training from snapshot')
   parser.add_argument('--debug', action='store_true', help='Use tiny datasets for quick run')
-  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v'])
+  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'sc2v1'])
   parser.add_argument('--deep', '-deep', default=True, help='Use deep NN architecture')
   parser.add_argument('--random_seed', '-rs', type=int, default=1034, help='Random seed value')
   args = parser.parse_args()
