@@ -13,6 +13,8 @@ class DataLoader():
     self.trimfreq = trimfreq
     self.trimmed_word2count, self.word2index, self.index2word = self.read_and_trim_vocab(path, trimfreq)
     self.gpu = gpu
+    self.train_file = os.path.join(self.path, TRAIN_FILENAME)
+    self.test_file = os.path.join(self.path, TEST_FILENAME)
 
   def read_and_trim_vocab(self, path, trimfreq):
     word2count = load_count(os.path.join(path, WORD_COUNTS_FILENAME))
@@ -53,10 +55,21 @@ class DataLoader():
     return sentences_by_len
 
   def get_train_context2vec(self):
-    return self.get_context2vec(os.path.join(self.path, TRAIN_FILENAME))
+    return self.get_context2vec(self.train_file)
 
   def get_test_context2vec(self):
-    return self.get_context2vec(os.path.join(self.path, TEST_FILENAME))
+    return self.get_context2vec(self.test_file)
+
+  def get_opinion_completion_data(self, path):
+    opinion_sentences = []
+    with open(path, 'r') as f:
+      reader = csv.DictReader(f)
+      for row in tqdm(reader, ascii=True, desc=path):
+        opinion_sentences.append((row['opinion_pos'], row['opinion'], row['sentence']))
+    return opinion_sentences
+
+  def get_test_opinion_completion(self):
+    return self.get_opinion_completion_data(self.test_file)
 
 if __name__ == '__main__':
   import sys

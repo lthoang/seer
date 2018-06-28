@@ -1,4 +1,6 @@
 import os
+import sys
+import json
 import argparse
 import collections
 import numpy as np
@@ -84,6 +86,31 @@ def dump_vocab(filename, word2index):
     for k, v in word2index.items():
       f.write('%s %d\n' % (k, v))
 
+def get_min_loss_validation_epoch(log_filename):
+  best_epoch = None
+  min_loss = 100000000
+  with open(log_filename) as f:
+    log = json.load(f)
+
+    for record in log:
+      if record['validation/main/loss'] < min_loss:
+        min_loss = record['validation/main/loss']
+        best_epoch = record['epoch']
+
+  return best_epoch
+
+def export_params(args):
+  with open('{}.params'.format(os.path.join(args.out, args.model_prefix)), 'w') as f:
+    f.write('model_prefix\t{}\n'.format(args.model_prefix))
+    f.write('model_type\t{}\n'.format('context2vec'))
+    f.write('deep\t{}\n'.format(args.deep))
+    f.write('unit\t{}\n'.format(args.unit))
+    best_epoch = get_min_loss_validation_epoch(os.path.join(args.out, 'log'))
+    f.write('best_epoch\t{}\n'.format(best_epoch))
+    f.write('best_model_filename\t{}_epoch_{}\n'.format(args.model_prefix, best_epoch))
+    f.write('vocab_filename\t{}\n'.format(args.vocab_file))
+    f.write('#\t{}\n'.format(' '.join(sys.argv)))
+
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('--indir', '-i', default='data/text_completion', help='Input directory')
@@ -91,7 +118,7 @@ def parse_arguments():
   parser.add_argument('--ns_power', '-p', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('--dropout', '-do', default=0.0, type=float, help='NN dropout')
   parser.add_argument('--vocab_file', '-v', default='vocab.dic', help='Vocabulary output filename')
-  parser.add_argument('--model_prefix', '-m', default='model_', help='Model output prefix filename')
+  parser.add_argument('--model_prefix', '-m', default='model', help='Model output prefix filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
   parser.add_argument('--batchsize', '-b', type=int, default=100, help='Number of examples in each mini-batch')
@@ -151,10 +178,12 @@ def main():
   trainer.extend(extensions.LogReport())
   trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'validation/main/loss', 'elapsed_time']))
   trainer.extend(extensions.ProgressBar())
-  trainer.extend(extensions.snapshot_object(model, args.model_prefix + 'epoch_{.updater.epoch}'))
+  trainer.extend(extensions.snapshot_object(model, args.model_prefix + '_epoch_{.updater.epoch}'))
   trainer.run()
 
-  dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
+  vocab_file = os.path.join(args.out, args.vocab_file)
+  dump_vocab(vocab_file, data_loader.word2index)
+  export_params(args)
 
 if __name__ == '__main__':
   main()

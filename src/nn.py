@@ -146,3 +146,9 @@ class Context2Vec(chainer.Chain):
 
     return accum_loss
 
+  def get_context_vector(self, sent, position):
+    self.reset_state()
+    sent = [sent] # used for eval - no minibatching here for now
+    sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
+    sent_y = self._contexts_rep(sent_arr)
+    return sent_y[position].data[0]

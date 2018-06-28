@@ -1,0 +1,52 @@
+import os
+import numpy as np
+import chainer
+from chainer.backends import cuda
+import chainer.serializers as S
+import chainer.links as L
+from nn import Context2Vec
+from util import load_dict
+from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
+
+class ModelReader():
+  def __init__(self, config_file, gpu=-1):
+    self.gpu = gpu
+    self.xp = cuda.cupy if gpu >= 0 else np
+    params = self.read_config_file(config_file)
+    self.w, self.word2index, self.index2word, self.model = self.read_model(params)
+
+  def read_config_file(self, filename):
+    params = {}
+    config_path = filename[:filename.rfind('/') + 1]
+    params['config_path'] = config_path
+    with open(filename, 'r') as f:
+      for line in f:
+        if not line.startswith('#'):
+          [param, value] = line.strip().split()
+          params[param] = value
+    return params
+
+  def read_model(self, params):
+    model_type = params['model_type'] if 'model_type' in params.keys() else 'context2vec'
+    if model_type == 'context2vec':
+      return self.read_context2vec_model(params)
+
+  def read_context2vec_model(self, params):
+    vocab_file = os.path.join(params['config_path'], params['vocab_filename'])
+    model_file = os.path.join(params['config_path'], params['best_model_filename'])
+
+    context_word_units = int(params['unit'])
+    lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * context_word_units
+    target_word_units = IN_TO_OUT_UNITS_RATIO * context_word_units
+
+
+    word2index = load_dict(vocab_file)
+    index2word = {v:k for k,v in word2index.items()}
+
+    cs = [1 for _ in range(len(word2index))] # dummy word counts - not used for eval
+    loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM) # dummy loss func - not used for eval
+    deep = bool(params['deep'])
+    model = Context2Vec(deep, self.gpu, len(word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    S.load_npz(model_file, model)
+    w = model.loss_func.W.data
+    return w, word2index, index2word, model

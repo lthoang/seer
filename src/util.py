@@ -45,8 +45,8 @@ def load_dict(path, sep=' '):
   dic = {}
   with open(path, 'r') as f:
     for line in f:
-      tokens = line.strip().split(sep)
-      dic[tokens[0]] = tokens[1]
+      [item, index] = line.strip().split(sep)
+      dic[item] = int(index)
   return dic
 
 def save_count(values, path):
