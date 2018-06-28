@@ -88,9 +88,9 @@ class Context2Vec(chainer.Chain):
       c = chainer.Variable(l2r_sent[:, i])
       e = self.l2r_embed(c)
       if self.drop_ratio > 0.0:
-        h = self.l2r_1(F.dropout(e, ratio=self.drop_ratio, train=self.train))
-      else:
-        h = self.l2r_1(e)
+        with chainer.using_config('train', self.train):
+          e = F.dropout(e, ratio=self.drop_ratio)
+      h = self.l2r_1(e)
       l2r_sent_h.append(h)
 
     r2l_sent_h = []
@@ -98,9 +98,9 @@ class Context2Vec(chainer.Chain):
       c = chainer.Variable(r2l_sent[:, i])
       e = self.r2l_embed(c)
       if self.drop_ratio > 0.0:
-        h = self.r2l_1(F.dropout(e, ratio=self.drop_ratio, train=self.train))
-      else:
-        h = self.r2l_1(e)
+        with chainer.using_config('train', self.train):
+          e =F.dropout(e, ratio=self.drop_ratio)
+      h = self.r2l_1(e)
       r2l_sent_h.append(h)
     r2l_sent_h.reverse()
 
@@ -108,11 +108,11 @@ class Context2Vec(chainer.Chain):
     for l2r_h, r2l_h in zip(l2r_sent_h, r2l_sent_h):
       if not self.deep:
         if self.drop_ratio > 0.0:
-          l2r_h = self.lp_l2r(F.dropout(l2r_h, ratio=self.drop_ratio, train=self.train))
-          r2l_h = self.lp_r2l(F.dropout(r2l_h, ratio=self.drop_ratio, train=self.train))
-        else:
-          l2r_h = self.lp_l2r(l2r_h)
-          r2l_h = self.lp_r2l(r2l_h)
+          with chainer.using_config('train', self.train):
+            l2r_h = F.dropout(l2r_h, ratio=self.drop_ratio)
+            r2l_h = F.dropout(r2l_h, ratio=self.drop_ratio)
+        l2r_h = self.lp_l2r(l2r_h)
+        r2l_h = self.lp_r2l(r2l_h)
       bi_h = F.concat((l2r_h, r2l_h))
       sent_bi_h.append(bi_h)
 
@@ -120,8 +120,11 @@ class Context2Vec(chainer.Chain):
       sent_y = []
       for bi_h in sent_bi_h:
         if self.drop_ratio > 0.0:
-          h1 = F.relu(self.l3(F.dropout(bi_h, ratio=self.drop_ratio, train=self.train)))
-          y = self.l4(F.dropout(h1, ratio= self.drop_ratio, train=self.train))
+          with chainer.using_config('train', self.train):
+            h1 = F.dropout(bi_h, ratio=self.drop_ratio)
+            h1 = F.relu(self.l3(h1))
+            h1 = F.dropout(h1, ratio=self.drop_ratio)
+            y = self.l4(h1)
         else:
           h1 = F.relu(self.l3(bi_h))
           y = self.l4(h1)
