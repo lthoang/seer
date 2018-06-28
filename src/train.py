@@ -15,71 +15,24 @@ import chainer.optimizers as O
 from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.training import extensions
 
-from nn import Context2Vec
+from nn import Context2Vec, SentiContext2Vec
 from util import readline_gzip
 from random_seed import set_random_seed
 from data_loader import DataLoader
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
+from data_iterator import SentenceByLengthIterator, SentimentSentenceByLengthIterator
 
-class SentenceByLengthIterator(chainer.dataset.Iterator):
-  def __init__(self, dataset, batchsize, repeat=True, random_seed=0):
-    self.dataset = dataset
-    self.batchsize = batchsize
-    self._repeat = repeat
-    self.sent_lengths = list(dataset.keys())
-    set_random_seed(random_seed)
-    self.length_order = np.random.permutation(len(self.sent_lengths)).astype(np.int32)
-    self.current_length_pos = 0
-    self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]).astype(np.int32)
-    self.df_order = np.random.permutation(len(self.current_df)).astype(np.int32)
-    self.current_position = 0
-    self.epoch = 0
-    self.is_new_epoch = False
-    self.total_data_count = sum([len(sentences) for sentences in self.dataset.values()])
-    self.current_data_count = 0
-
-  def __next__(self):
-    if not self._repeat and self.epoch > 0:
-      raise StopIteration
-
-    i = self.current_position
-    i_end = i + self.batchsize
-    position = self.df_order[i:i_end]
-    next_batch = self.current_df.take(position, 0)
-    if i_end >= len(self.df_order):
-      self.current_length_pos += 1
-      if self.current_length_pos >= len(self.length_order):
-        np.random.shuffle(self.length_order)
-        self.epoch += 1
-        self.is_new_epoch = True
-        self.current_length_pos = 0
-        self.current_data_count = 0
-      else:
-        self.is_new_epoch = False
-        self.current_data_count += len(position)
-      self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]).astype(np.int32)
-      self.df_order = np.random.permutation(len(self.current_df)).astype(np.int32)
-      self.current_position = 0
-    else:
-      self.is_new_epoch = False
-      self.current_position = i_end
-      self.current_data_count += self.batchsize
-
-    return next_batch
-
-  @property
-  def epoch_detail(self):
-    return self.epoch + float(self.current_data_count) / self.total_data_count
-
-  def serializer(self, serializer):
-    self.current_data_count = serializer('current_position', self.current_data_count)
-    self.epoch = serializer('epoch', self.epoch)
-    self.is_new_epoch - serializer('is_new_epoch', self.is_new_epoch)
-
-def convert(batch, device):
+def convert_c2v(batch, device):
   if device >= 0:
     batch = cuda.to_gpu(batch)
   return batch
+
+def convert_sc2v(batch, device):
+  sentences, scores = batch
+  if device >= 0:
+    sentences = cuda.to_gpu(sentences)
+    scores = cuda.to_gpu(scores)
+  return sentences, scores
 
 def dump_vocab(filename, word2index):
   with open(filename, 'w') as f:
@@ -102,7 +55,7 @@ def get_min_loss_validation_epoch(log_filename):
 def export_params(args):
   with open('{}.params'.format(os.path.join(args.out, args.model_prefix)), 'w') as f:
     f.write('model_prefix\t{}\n'.format(args.model_prefix))
-    f.write('model_type\t{}\n'.format('context2vec'))
+    f.write('model_type\t{}\n'.format(args.context))
     f.write('deep\t{}\n'.format(args.deep))
     f.write('unit\t{}\n'.format(args.unit))
     best_epoch = get_min_loss_validation_epoch(os.path.join(args.out, 'log'))
@@ -112,9 +65,24 @@ def export_params(args):
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
 def get_dataset(args, data_loader):
-  train = data_loader.get_train_context2vec()
-  test = data_loader.get_test_context2vec()
+  if args.context == 'c2v':
+    train = data_loader.get_train_context2vec()
+    test = data_loader.get_test_context2vec()
+  elif args.context == 'sc2v':
+    train = data_loader.get_train_sentiment_context2vec()
+    test = data_loader.get_test_sentiment_context2vec()
+  else:
+    raise Exception('Unknown context type: {}'.format(args.context))
   return train, test
+
+def get_dataset_iterator(args, train, test):
+  if args.context == 'c2v':
+    train_iter = SentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
+    test_iter = SentenceByLengthIterator(test, args.batchsize, False)
+  else:
+    train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
+    test_iter = SentimentSentenceByLengthIterator(test, args.batchsize, False)
+  return train_iter, test_iter
 
 def get_context_model(args, data_loader):
   context_word_units = args.unit
@@ -123,7 +91,10 @@ def get_context_model(args, data_loader):
   cs = [data_loader.trimmed_word2count[w] for w in range(len(data_loader.trimmed_word2count))]
   loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM, args.ns_power)
   loss_func.W.data[...] = 0
-  model = Context2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
+  if args.context == 'c2v':
+    model = Context2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
+  else:
+    model = SentiContext2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
   return model
 
 def parse_arguments():
@@ -170,8 +141,7 @@ def main():
   data_loader = DataLoader(args.indir, args.trimfreq, args.gpu)
   train, test = get_dataset(args, data_loader)
 
-  train_iter = SentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
-  test_iter = SentenceByLengthIterator(test, args.batchsize, False)
+  train_iter, test_iter = get_dataset_iterator(args, train, test)
 
   model = get_context_model(args, data_loader)
 
@@ -179,6 +149,8 @@ def main():
   optimizer.setup(model)
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
+
+  convert = convert_c2v if args.context == 'c2v' else convert_sc2v
 
   updater = training.updaters.StandardUpdater(train_iter, optimizer, converter=convert, device=args.gpu)
   trainer = training.Trainer(updater, (args.epoch, 'epoch'), out=args.out)

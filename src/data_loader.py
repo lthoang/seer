@@ -60,6 +60,33 @@ class DataLoader():
   def get_test_context2vec(self):
     return self.get_context2vec(self.test_file)
 
+  def get_sentiment_context2vec(self, path):
+    sentiment_sentences_by_len = {}
+    with open(path, 'r') as f:
+      reader = csv.DictReader(f)
+      for row in tqdm(reader, ascii=True, desc=path):
+        if row['sentence_len'] not in sentiment_sentences_by_len.keys():
+          sentiment_sentences_by_len[row['sentence_len']] = {'sentences': [], 'scores': []}
+        sent_words = row['sentence'].split()
+        assert(len(sent_words) > 1)
+        sent_inds = []
+        for word in sent_words:
+          if word in self.word2index:
+            ind = self.word2index[word]
+          else:
+            ind = self.word2index['<UNK>']
+          sent_inds.append(ind)
+        sentiment_sentences_by_len[row['sentence_len']]['sentences'].append(sent_inds)
+        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        sentiment_sentences_by_len[row['sentence_len']]['scores'].append([score])
+    return sentiment_sentences_by_len
+
+  def get_train_sentiment_context2vec(self):
+    return self.get_sentiment_context2vec(self.train_file)
+
+  def get_test_sentiment_context2vec(self):
+    return self.get_sentiment_context2vec(self.test_file)
+
   def get_opinion_completion_data(self, path):
     opinion_sentences = []
     with open(path, 'r') as f:
