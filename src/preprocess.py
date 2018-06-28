@@ -18,7 +18,7 @@ def profile_parser(path, review_ids):
   cur_feature = None
   cur_opinion = None
   is_skip = False
-  for line in tqdm(readline(path)):
+  for line in tqdm(readline(path), desc=path):
     tokens = line.split('\t')
     if tokens[0] != 'e' and is_skip == True: continue
     if tokens[0] == 'e':
@@ -54,7 +54,7 @@ def profile_parser(path, review_ids):
 
 def get_review_ids(path, ids):
   xreadline = readline_gzip if os.path.splitext(path)[1] == '.gz' else readline
-  for line in tqdm(xreadline(path)):
+  for line in tqdm(xreadline(path), desc='Get review ids from file: {}'.format(path)):
     record = json.loads(line)
     ids.append('-'.join([record['reviewerID'], record['asin'], str(record['overall'])]))
   return ids
@@ -65,7 +65,7 @@ def parse_review_id(review_id):
   return user_id, item_id, overall_rating
 
 def parse_ids(review_ids, user_ids=[], item_ids=[]):
-  for review_id in review_ids:
+  for review_id in tqdm(review_ids, desc='Parse review ids'):
     user_id, item_id, _ = parse_review_id(review_id)
     user_ids.append(user_id)
     item_ids.append(item_id)
@@ -89,7 +89,7 @@ def to_arff(pos_profile, neg_profile):
   data = {}
   pos_data = to_user_item_aspect_sentiment(pos_profile, 1)
   neg_data = to_user_item_aspect_sentiment(neg_profile, -1)
-  for key, value in pos_data.items():
+  for key, value in tqdm(pos_data.items(), desc='Transform pos profile to arff'):
     if key not in data.keys():
       data[key] = value
     else:
@@ -98,7 +98,7 @@ def to_arff(pos_profile, neg_profile):
           data[key]['feature_sentiment'][feature] = {'count': 0, 'total': 0}
         data[key]['feature_sentiment'][feature]['count'] += value['feature_sentiment'][feature]['count']
         data[key]['feature_sentiment'][feature]['total'] += value['feature_sentiment'][feature]['total']
-  for key, value in neg_data.items():
+  for key, value in tqdm(neg_data.items(), desc='Transform neg profile to arff'):
     if key not in data.keys():
       data[key] = value
     else:
@@ -112,7 +112,7 @@ def to_arff(pos_profile, neg_profile):
 def export_arff(arff_data, user2index, item2index, output_dir, filename='efm.arff'):
   with open(os.path.join(output_dir, filename), 'w') as f:
     f.write(HEADER_ARFF_EFM)
-    for item in tqdm(arff_data.values()):
+    for item in tqdm(arff_data.values(), desc='Exporting efm.arff'):
       u_id, i_id, rating = user2index[item['user_id']], item2index[item['item_id']], item['overall']
       feature_sentiment = ' '.join(['{}:{}'.format('_'.join(k.split()), v['total'] * 1. / v['count']) for k, v in item['feature_sentiment'].items()])
       f.write('{},{},{},{}\n'.format(u_id, i_id, rating, feature_sentiment))
@@ -139,7 +139,7 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
     fieldnames = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion', 'sentence', 'sentence_len', 'count']
     writer = csv.DictWriter(f, fieldnames=fieldnames)
     writer.writeheader()
-    for k, v in tqdm(pos_profile.items()):
+    for k, v in tqdm(pos_profile.items(), desc='Export sentences from pos profile to {}'.format(filename)):
       user_id, item_id, overall_rating = parse_review_id(k)
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
@@ -153,7 +153,7 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
           for item in sentences['sentences']:
             record.update(item)
             writer.writerow(record)
-    for k, v in tqdm(neg_profile.items()):
+    for k, v in tqdm(neg_profile.items(), desc='Export sentences from neg profile to {}'.format(filename)):
       user_id, item_id, overall_rating = parse_review_id(k)
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
@@ -203,7 +203,7 @@ def main():
   user_ids, item_ids = parse_ids(review_ids)
   test_reviews_ids = get_review_ids(args.test_data, [])
   filtered_test_review_ids = []
-  for review_id in test_reviews_ids:
+  for review_id in tqdm(test_reviews_ids, ascii=True, desc='Filter review ids'):
     u_id, i_id, _ = parse_review_id(review_id)
     if u_id in user_ids and i_id in item_ids:
       filtered_test_review_ids.append(review_id)
