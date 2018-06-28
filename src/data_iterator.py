@@ -11,12 +11,12 @@ class SentenceByLengthIterator(chainer.dataset.Iterator):
     set_random_seed(random_seed)
     self.length_order = np.random.permutation(len(self.sent_lengths)).astype(np.int32)
     self.current_length_pos = 0
-    self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]).astype(np.int32)
+    self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]['sentences']).astype(np.int32)
     self.df_order = np.random.permutation(len(self.current_df)).astype(np.int32)
     self.current_position = 0
     self.epoch = 0
     self.is_new_epoch = False
-    self.total_data_count = sum([len(sentences) for sentences in self.dataset.values()])
+    self.total_data_count = sum([len(sentences_by_len['sentences']) for sentences_by_len in self.dataset.values()])
     self.current_data_count = 0
 
   def __next__(self):
@@ -38,7 +38,7 @@ class SentenceByLengthIterator(chainer.dataset.Iterator):
       else:
         self.is_new_epoch = False
         self.current_data_count += len(position)
-      self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]).astype(np.int32)
+      self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]['sentences']).astype(np.int32)
       self.df_order = np.random.permutation(len(self.current_df)).astype(np.int32)
       self.current_position = 0
     else:

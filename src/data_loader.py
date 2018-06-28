@@ -35,13 +35,13 @@ class DataLoader():
     trimmed_word2count[word2index['<UNK>']] = unknown_counts
     return trimmed_word2count, word2index, index2word
 
-  def get_context2vec(self, path):
-    sentences_by_len = {}
+  def get_data_group_by_sentence_len(self, path):
+    data_by_sentence_len = {}
     with open(path, 'r') as f:
       reader = csv.DictReader(f)
-      for row in tqdm(reader, ascii=True, desc=path):
-        if row['sentence_len'] not in sentences_by_len.keys():
-          sentences_by_len[row['sentence_len']] = []
+      for row in tqdm(reader, desc=path):
+        if row['sentence_len'] not in data_by_sentence_len.keys():
+          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
         assert(len(sent_words) > 1)
         sent_inds = []
@@ -51,41 +51,23 @@ class DataLoader():
           else:
             ind = self.word2index['<UNK>']
           sent_inds.append(ind)
-        sentences_by_len[row['sentence_len']].append(sent_inds)
-    return sentences_by_len
-
-  def get_train_context2vec(self):
-    return self.get_context2vec(self.train_file)
-
-  def get_test_context2vec(self):
-    return self.get_context2vec(self.test_file)
-
-  def get_sentiment_context2vec(self, path):
-    sentiment_sentences_by_len = {}
-    with open(path, 'r') as f:
-      reader = csv.DictReader(f)
-      for row in tqdm(reader, ascii=True, desc=path):
-        if row['sentence_len'] not in sentiment_sentences_by_len.keys():
-          sentiment_sentences_by_len[row['sentence_len']] = {'sentences': [], 'scores': []}
-        sent_words = row['sentence'].split()
-        assert(len(sent_words) > 1)
-        sent_inds = []
-        for word in sent_words:
-          if word in self.word2index:
-            ind = self.word2index[word]
-          else:
-            ind = self.word2index['<UNK>']
-          sent_inds.append(ind)
-        sentiment_sentences_by_len[row['sentence_len']]['sentences'].append(sent_inds)
+        data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
-        sentiment_sentences_by_len[row['sentence_len']]['scores'].append([score])
-    return sentiment_sentences_by_len
+        data_by_sentence_len[row['sentence_len']]['scores'].append([score])
+        data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
+        data_by_sentence_len[row['sentence_len']]['aspects_pos'].append([row['aspect_pos']])
+        data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
+        data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
+        data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
+        data_by_sentence_len[row['sentence_len']]['user_ids'].append([row['reviewerID']])
+        data_by_sentence_len[row['sentence_len']]['ratings'].append([row['overall']])
+    return data_by_sentence_len
 
-  def get_train_sentiment_context2vec(self):
-    return self.get_sentiment_context2vec(self.train_file)
+  def get_train_data(self):
+    return self.get_data_group_by_sentence_len(self.train_file)
 
-  def get_test_sentiment_context2vec(self):
-    return self.get_sentiment_context2vec(self.test_file)
+  def get_test_data(self):
+    return self.get_data_group_by_sentence_len(self.test_file)
 
   def get_opinion_completion_data(self, path):
     opinion_sentences = []
@@ -101,4 +83,4 @@ class DataLoader():
 if __name__ == '__main__':
   import sys
   loader = DataLoader(sys.argv[1], int(sys.argv[2]))
-  print(loader.get_train_context2vec())
+  print(loader.get_train_data())

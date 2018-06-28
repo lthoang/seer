@@ -22,7 +22,7 @@ class EfmOuputParser():
     with open(path, 'r') as f:
       line = f.readline()
       line = line.strip()[1:-1]
-      for record in tqdm(line.split(',')):
+      for record in tqdm(line.split(','), desc=path):
         tokens = record.split('=')
         result[tokens[0].strip()] = int(tokens[1].strip())
     return result
@@ -44,7 +44,7 @@ class EfmOuputParser():
     with open(path, 'r') as f:
       tokens = f.readline().split(':')[1].split('x')
       r, c = int(tokens[0]), int(tokens[1])
-      for i in tqdm(range(r)):
+      for i in tqdm(range(r), desc=path):
         tokens = f.readline().strip()[1:-1].split()
         values = [float(v) for v in tokens]
         result.append(values)

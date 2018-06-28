@@ -1,7 +1,9 @@
 import os
 import sys
 import numpy as np
+import multiprocessing as mp
 from nltk.tokenize import word_tokenize
+from nltk.stem.porter import PorterStemmer
 from math import exp
 from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence
 from efm_output_parser import EfmOuputParser
@@ -74,6 +76,12 @@ def parse_ids(review_ids, user_ids=[], item_ids=[]):
 def json_dump(json_content, path):
   with open(path, 'w') as f: json.dump(json_content, f)
 
+def json_load(path):
+  json_content = {}
+  with open(path, 'r') as f:
+    json_content = json.load(f)
+  return json_content
+
 HEADER_ARFF_EFM = "\
 @RELATION user-item\n\n\
 @ATTRIBUTE user NUMERIC\n\
@@ -112,7 +120,7 @@ def to_arff(pos_profile, neg_profile):
 def export_arff(arff_data, user2index, item2index, output_dir, filename='efm.arff'):
   with open(os.path.join(output_dir, filename), 'w') as f:
     f.write(HEADER_ARFF_EFM)
-    for item in tqdm(arff_data.values(), desc='Exporting efm.arff'):
+    for item in tqdm(arff_data.values(), desc='Exporting {}'.format(filename)):
       u_id, i_id, rating = user2index[item['user_id']], item2index[item['item_id']], item['overall']
       feature_sentiment = ' '.join(['{}:{}'.format('_'.join(k.split()), v['total'] * 1. / v['count']) for k, v in item['feature_sentiment'].items()])
       f.write('{},{},{},{}\n'.format(u_id, i_id, rating, feature_sentiment))
@@ -134,6 +142,7 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
   item_dict = efm_parser.item_dict
   aspect_dict = efm_parser.feature_dict
   estimated_Y = efm_parser.getEstimatedY()
+  stemmer = PorterStemmer()
 
   with open(os.path.join(output_dir, filename), 'w') as f:
     fieldnames = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion', 'sentence', 'sentence_len', 'count']
@@ -144,10 +153,14 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
         try:
-          score = estimated_Y[item_dict[item2index[item_id]]][int(aspect_dict['_'.join(aspect.split())])]
+          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict['_'.join(aspect.split())]]
         except:
-          print(sys.exc_info())
-          score = None
+          try:
+            print(stemmer.stem(aspect))
+            score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[stemmer.stem(aspect)]]
+          except:
+            print(sys.exc_info())
+            score = None
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
@@ -158,10 +171,14 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
         try:
-          score = estimated_Y[item_dict[item2index[item_id]]][int(aspect_dict['_'.join(aspect.split())])]
+          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict['_'.join(aspect.split())]]
         except:
-          print(sys.exc_info())
-          score = None
+          try:
+            print(stemmer.stem(aspect))
+            score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[stemmer.stem(aspect)]]
+          except:
+            print(sys.exc_info())
+            score = None
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
@@ -182,9 +199,13 @@ def export_count(path, output_dir):
     save_count(aspects, os.path.join(output_dir, ASPECT_COUNTS_FILENAME))
     save_count(opinions, os.path.join(output_dir, OPINION_COUNTS_FILENAME))
 
+def json_dump_profile(profile_filename, output_path, review_ids):
+  profile = profile_parser(profile_filename, review_ids)
+  json_dump(profile, output_path)
+
 def parse_args():
   parser = argparse.ArgumentParser()
-  parser.add_argument('-t', '--task', type=str, default='dic', choices=['all', 'dic', 'efm', 'tc'])
+  parser.add_argument('-t', '--task', type=str, default='dic', choices=['dic', 'efm', 'tc'])
   parser.add_argument('-d', '--data', type=str, default='data/raw/train.json.gz')
   parser.add_argument('-td', '--test_data', type=str, default='data/raw/test.json.gz')
   parser.add_argument('-pos', '--pos_profile_file', type=str, default='data/sentires/profile/example.pos.profile')
@@ -200,23 +221,8 @@ def main():
     os.makedirs(args.out)
 
   review_ids = get_review_ids(args.data, [])
-  user_ids, item_ids = parse_ids(review_ids)
-  test_reviews_ids = get_review_ids(args.test_data, [])
-  filtered_test_review_ids = []
-  for review_id in tqdm(test_reviews_ids, ascii=True, desc='Filter review ids'):
-    u_id, i_id, _ = parse_review_id(review_id)
-    if u_id in user_ids and i_id in item_ids:
-      filtered_test_review_ids.append(review_id)
-
-  pos_profile = profile_parser(args.pos_profile_file, review_ids)
-  # json_dump(pos_profile, os.path.join(args.out, 'pos_profile.json'))
-  neg_profile = profile_parser(args.neg_profile_file, review_ids)
-  # json_dump(neg_profile, os.path.join(args.out, 'neg_profile.json'))
-
-  test_pos_profile = profile_parser(args.pos_profile_file, filtered_test_review_ids)
-  test_neg_profile = profile_parser(args.neg_profile_file, filtered_test_review_ids)
-
   if args.task == 'dic':
+    user_ids, item_ids = parse_ids(review_ids)
     save_dict(user_ids, os.path.join(args.out, USER_DICT_FILENAME))
     save_dict(item_ids, os.path.join(args.out, ITEM_DICT_FILENAME))
 
@@ -224,16 +230,34 @@ def main():
   item2index = load_dict(os.path.join(args.out, ITEM_DICT_FILENAME))
   user2index = load_dict(os.path.join(args.out, USER_DICT_FILENAME))
 
-  efm_data = to_arff(pos_profile, neg_profile)
+  test_reviews_ids = get_review_ids(args.test_data, [])
+  filtered_test_review_ids = []
+  for review_id in tqdm(test_reviews_ids, ascii=True, desc='Filter review ids'):
+    u_id, i_id, _ = parse_review_id(review_id)
+    if u_id in user2index.keys() and i_id in item2index.keys():
+      filtered_test_review_ids.append(review_id)
 
-  if args.task == 'efm' or args.task == 'all':
-    export_arff(efm_data, user2index, item2index, args.out)
+  if args.task == 'dic':
+    mp.Process(target=json_dump_profile, args=(args.pos_profile_file, os.path.join(args.out, 'pos_profile.json'), review_ids)).start()
+    mp.Process(target=json_dump_profile, args=(args.neg_profile_file, os.path.join(args.out, 'neg_profile.json'), review_ids)).start()
+    mp.Process(target=json_dump_profile, args=(args.pos_profile_file, os.path.join(args.out, 'test_pos_profile.json'), filtered_test_review_ids)).start()
+    mp.Process(target=json_dump_profile, args=(args.neg_profile_file, os.path.join(args.out, 'test_neg_profile.json'), filtered_test_review_ids)).start()
+    return
 
-  if args.task == 'tc' or args.task == 'all':
+  # load profile from json
+  pos_profile = json_load(os.path.join(args.out, 'pos_profile.json'))
+  neg_profile = json_load(os.path.join(args.out, 'neg_profile.json'))
+
+  if args.task == 'efm':
+    efm_data = to_arff(pos_profile, neg_profile)
+    mp.Process(target=export_arff, args=(efm_data, user2index, item2index, args.out)).start()
+    mp.Process(target=export_arff, args=({}, user2index, item2index, args.out, 'efm.test.arff')).start()
+  elif args.task == 'tc':
     efm_parser = EfmOuputParser(args.efm_dir)
-    test_efm_data = to_arff(test_pos_profile, test_neg_profile)
-    export_csv(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)
-    export_csv(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)
+    test_pos_profile = json_load(os.path.join(args.out, 'test_pos_profile.json'))
+    test_neg_profile = json_load(os.path.join(args.out, 'test_neg_profile.json'))
+    mp.Process(target=export_csv, args=(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)).start()
+    mp.Process(target=export_csv, args=(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)).start()
     export_count(os.path.join(args.out, TRAIN_FILENAME), args.out)
 
 if __name__ == '__main__':

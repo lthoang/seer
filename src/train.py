@@ -64,17 +64,6 @@ def export_params(args):
     f.write('vocab_filename\t{}\n'.format(args.vocab_file))
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
-def get_dataset(args, data_loader):
-  if args.context == 'c2v':
-    train = data_loader.get_train_context2vec()
-    test = data_loader.get_test_context2vec()
-  elif args.context in ['sc2v', 'sc2v1']:
-    train = data_loader.get_train_sentiment_context2vec()
-    test = data_loader.get_test_sentiment_context2vec()
-  else:
-    raise Exception('Unknown context type: {}'.format(args.context))
-  return train, test
-
 def get_dataset_iterator(args, train, test):
   if args.context == 'c2v':
     train_iter = SentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
@@ -106,6 +95,7 @@ def parse_arguments():
   parser.add_argument('--ns_power', '-p', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('--dropout', '-do', default=0.0, type=float, help='NN dropout')
   parser.add_argument('--vocab_file', '-v', default='vocab.dic', help='Vocabulary output filename')
+  parser.add_argument('--aspect_file', '-a', default='aspect.dic', help='Aspect vocabulary output filename')
   parser.add_argument('--model_prefix', '-m', default='model', help='Model output prefix filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
@@ -141,7 +131,8 @@ def main():
     cuda.get_device(args.gpu).use()
 
   data_loader = DataLoader(args.indir, args.trimfreq, args.gpu)
-  train, test = get_dataset(args, data_loader)
+  train = data_loader.get_train_data()
+  test = data_loader.get_test_data()
 
   train_iter, test_iter = get_dataset_iterator(args, train, test)
 
