@@ -15,7 +15,7 @@ import chainer.optimizers as O
 from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.training import extensions
 
-from nn import Context2Vec, SentiContext2Vec, SentiContext2Vec1
+from nn import Context2Vec, AspectSentiContext2Vec, AspectSentiContext2VecSeq
 from util import readline_gzip
 from random_seed import set_random_seed
 from data_loader import DataLoader
@@ -62,15 +62,17 @@ def export_params(args):
     f.write('best_epoch\t{}\n'.format(best_epoch))
     f.write('best_model_filename\t{}_epoch_{}\n'.format(args.model_prefix, best_epoch))
     f.write('vocab_filename\t{}\n'.format(args.vocab_file))
+    f.write('aspect_filename\t{}\n'.format(args.aspect_file))
+    f.write('opinion_filename\t{}\n'.format(args.opinion_file))
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
 def get_dataset_iterator(args, train, test):
-  if args.context == 'c2v':
-    train_iter = SentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
-    test_iter = SentenceByLengthIterator(test, args.batchsize, False)
-  else:
-    train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True, args.random_seed)
-    test_iter = SentimentSentenceByLengthIterator(test, args.batchsize, False)
+  if args.context in ['c2v']:
+    train_iter = SentenceByLengthIterator(train, args.batchsize, True)
+    test_iter = SentenceByLengthIterator(test, 1, False)
+  elif args.context in ['sc2v', 'sc2vs']:
+    train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True)
+    test_iter = SentimentSentenceByLengthIterator(test, 1, False)
   return train_iter, test_iter
 
 def get_context_model(args, data_loader):
@@ -81,11 +83,11 @@ def get_context_model(args, data_loader):
   loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM, args.ns_power)
   loss_func.W.data[...] = 0
   if args.context == 'c2v':
-    model = Context2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
+    model = Context2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2v':
-    model = SentiContext2Vec(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
-  elif args.context == 'sc2v1':
-    model = SentiContext2Vec1(args.deep, args.gpu, len(data_loader.word2index), context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout, args.random_seed)
+    model = AspectSentiContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+  elif args.context == 'sc2vs':
+    model = AspectSentiContext2VecSeq(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   return model
 
 def parse_arguments():
@@ -95,7 +97,8 @@ def parse_arguments():
   parser.add_argument('--ns_power', '-p', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('--dropout', '-do', default=0.0, type=float, help='NN dropout')
   parser.add_argument('--vocab_file', '-v', default='vocab.dic', help='Vocabulary output filename')
-  parser.add_argument('--aspect_file', '-a', default='aspect.dic', help='Aspect vocabulary output filename')
+  parser.add_argument('--aspect_file', '-as', default='aspects.dic', help='Aspect vocabulary output filename')
+  parser.add_argument('--opinion_file', '-op', default='opinions.dic', help='Opinion vocabulary output filename')
   parser.add_argument('--model_prefix', '-m', default='model', help='Model output prefix filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
@@ -104,7 +107,7 @@ def parse_arguments():
   parser.add_argument('--out', '-o', default='result', help='Directory to output the result')
   parser.add_argument('--resume', '-r', default='', help='Resume the training from snapshot')
   parser.add_argument('--debug', action='store_true', help='Use tiny datasets for quick run')
-  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'sc2v1'])
+  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'sc2vs'])
   parser.add_argument('--deep', '-deep', default=True, help='Use deep NN architecture')
   parser.add_argument('--random_seed', '-rs', type=int, default=1034, help='Random seed value')
   args = parser.parse_args()
@@ -124,13 +127,15 @@ def parse_arguments():
 
 def main():
   args = parse_arguments()
-  set_random_seed(args.random_seed)
-
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
-
+  set_random_seed(args.random_seed, (args.gpu,))
   data_loader = DataLoader(args.indir, args.trimfreq, args.gpu)
+  dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
+  dump_vocab(os.path.join(args.out, args.aspect_file), data_loader.aspect2index)
+  dump_vocab(os.path.join(args.out, args.opinion_file), data_loader.opinion2index)
+
   train = data_loader.get_train_data()
   test = data_loader.get_test_data()
 
@@ -143,7 +148,7 @@ def main():
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
 
-  convert = convert_c2v if args.context == 'c2v' else convert_sc2v
+  convert = convert_c2v if args.context in ['c2v'] else convert_sc2v
 
   updater = training.updaters.StandardUpdater(train_iter, optimizer, converter=convert, device=args.gpu)
   trainer = training.Trainer(updater, (args.epoch, 'epoch'), out=args.out)
@@ -154,8 +159,6 @@ def main():
   trainer.extend(extensions.snapshot_object(model, args.model_prefix + '_epoch_{.updater.epoch}'))
   trainer.run()
 
-  vocab_file = os.path.join(args.out, args.vocab_file)
-  dump_vocab(vocab_file, data_loader.word2index)
   export_params(args)
 
 if __name__ == '__main__':

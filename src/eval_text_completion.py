@@ -1,19 +1,22 @@
 import argparse
 import csv
 from tqdm import tqdm
+from chainer.backends import cuda
 from model_reader import ModelReader
 from data_loader import DataLoader
 from defs import Toks
 import metrics
 import math
+from util import to_one_hot
 
-def c2v_predict_top_k(sentence, target_pos, w, word2index, index2word, model, top_k=10):
+def c2v_predict_top_k(sentence, target_pos, target_word, w, word2index, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
 
   sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
   context_v = model.get_context_vector(sentence_v, target_pos)
+  context_v = context_v / math.sqrt((context_v * context_v).sum())
   similarity = (w.dot(context_v) + 1.0) / 2 # Cosine similarity can be negative, mapping similarity to [0,1]
 
   count = 0
@@ -22,19 +25,20 @@ def c2v_predict_top_k(sentence, target_pos, w, word2index, index2word, model, to
     words.append(index2word[i])
     sim_scores.append(similarity[i])
     count += 1
-    if index2word[i] == sentence[target_pos]:
+    if index2word[i] == target_word:
       rank = count
     if count == top_k: break
 
   return words, sim_scores, rank
 
-def sc2v_predict_top_k(sentence, score, target_pos, w, word2index, index2word, model, top_k=10):
+def sc2v_predict_top_k(sentence, aspect_v, target_pos, target_word, w, word2index, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
 
   sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
-  context_v = model.get_context_vector(sentence_v, target_pos, score)
+  context_v = model.get_context_vector(sentence_v, target_pos, aspect_v)
+  context_v = context_v / math.sqrt((context_v * context_v).sum())
   similarity = (w.dot(context_v) + 1.0) / 2 # Cosine similarity can be negative, mapping similarity to [0,1]
 
   count = 0
@@ -43,7 +47,7 @@ def sc2v_predict_top_k(sentence, score, target_pos, w, word2index, index2word, m
     words.append(index2word[i])
     sim_scores.append(similarity[i])
     count += 1
-    if index2word[i] == sentence[target_pos]:
+    if index2word[i] == target_word:
       rank = count
     if count == top_k: break
 
@@ -56,11 +60,11 @@ def get_results(rankings, recall_at=[1,3,5,10]):
   results['recalls'] = dict(zip(recall_at, recalls))
   return results
 
-
 def test(path, model_reader, top_k, recall_at, gpu):
   w = model_reader.w
   word2index = model_reader.word2index
   index2word = model_reader.index2word
+  aspect2index = model_reader.aspect2index
   model = model_reader.model
 
   rankings = []
@@ -68,11 +72,15 @@ def test(path, model_reader, top_k, recall_at, gpu):
     reader = csv.DictReader(f)
     for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
-      score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
-      if model_reader.params['model_type'] == 'c2v':
-        words, sim_scores, rank = c2v_predict_top_k(sentence, opinion_pos, w, word2index, index2word, model, top_k)
+      if model_reader.params['model_type'] in ['c2v']:
+        words, sim_scores, rank = c2v_predict_top_k(sentence, opinion_pos, opinion, w, word2index, index2word, model, top_k)
+      elif model_reader.params['model_type'] in ['sc2v', 'sc2vs']:
+        aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
+        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        aspect_v = to_one_hot(aspect_id, len(aspect2index), score)
+        words, sim_scores, rank = sc2v_predict_top_k(sentence, aspect_v, opinion_pos, opinion, w, word2index, index2word, model, top_k)
       else:
-        words, sim_scores, rank = sc2v_predict_top_k(sentence, [score], opinion_pos, w, word2index, index2word, model, top_k)
+        raise Exception('Unimplement exception')
       rankings.append(rank)
 
   results = get_results(rankings, recall_at)
@@ -93,6 +101,10 @@ def parse_arguments():
 
 def main():
   args = parse_arguments()
+  if args.gpu >= 0:
+    cuda.check_cuda_available()
+    cuda.get_device(args.gpu).use()
+
   top_k = args.top_k
   recall_at = [int(k) for k in args.recall_at.split(',')]
   model_reader = ModelReader(args.model, args.gpu)

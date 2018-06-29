@@ -191,10 +191,10 @@ def export_count(path, output_dir):
     aspects = []
     opinions = []
     words = []
-    for row in reader:
+    for row in tqdm(reader, desc='Getting words'):
+      words += row['sentence'].split()
       aspects += [row['aspect']]
       opinions += [row['opinion']]
-      words += row['sentence'].split()
     save_count(words, os.path.join(output_dir, WORD_COUNTS_FILENAME))
     save_count(aspects, os.path.join(output_dir, ASPECT_COUNTS_FILENAME))
     save_count(opinions, os.path.join(output_dir, OPINION_COUNTS_FILENAME))
@@ -256,8 +256,8 @@ def main():
     efm_parser = EfmOuputParser(args.efm_dir)
     test_pos_profile = json_load(os.path.join(args.out, 'test_pos_profile.json'))
     test_neg_profile = json_load(os.path.join(args.out, 'test_neg_profile.json'))
-    mp.Process(target=export_csv, args=(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)).start()
-    mp.Process(target=export_csv, args=(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)).start()
+    export_csv(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)
+    export_csv(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)
     export_count(os.path.join(args.out, TRAIN_FILENAME), args.out)
 
 if __name__ == '__main__':

@@ -1,8 +1,10 @@
+import sys
 import gzip
 import re
 import numpy as np
 from collections import Counter
 from nltk.tokenize import word_tokenize
+from tqdm import tqdm
 
 
 OPINION_EXP = re.compile(r'(.*)<o>(.*?)</o>(.*)')
@@ -29,24 +31,27 @@ def unique(sequence):
 
 def to_dict(values):
   value2index = {}
-  for i, item in enumerate(unique(values)):
+  for i, item in tqdm(enumerate(unique(values)), desc='Converting to dict'):
     value2index[item] = i
   return value2index
 
 def save_dict(values, path):
   value2index = {}
   with open(path, 'w') as f:
-    for i, item in enumerate(unique(values)):
+    for i, item in tqdm(enumerate(unique(values)), desc='Saving dict {}'.format(path)):
       value2index[item] = i
       f.write('%s %d\n' % (item, i))
   return value2index
 
-def load_dict(path, sep=' '):
+def load_dict(path, sep=None):
   dic = {}
   with open(path, 'r') as f:
-    for line in f:
-      [item, index] = line.strip().split(sep)
-      dic[item] = int(index)
+    for line in tqdm(f, desc='Loading dict {}'.format(path)):
+      try:
+        [item, index] = line.split(sep)
+        dic[item] = int(index)
+      except:
+        print('WARN - skipping invalid line: {}'.format(line), sys.exc_info())
   return dic
 
 def save_count(values, path):
@@ -54,16 +59,19 @@ def save_count(values, path):
   for v in values:
     counts[v] += 1
   with open(path, 'w') as f:
-    for w, count in counts.most_common():
+    for w, count in tqdm(counts.most_common(), desc='Saving count {}'.format(path)):
       f.write('%s %d\n' % (w, count))
   return counts
 
-def load_count(path, sep=' '):
+def load_count(path, sep=None):
   counts = Counter()
   with open(path, 'r') as f:
-    for line in f:
-      [w, count] = line.strip().split(sep)
-      counts[w] = int(count)
+    for line in tqdm(f, desc='Loading count {}'.format(path)):
+      try:
+        [w, count] = line.strip().split(sep)
+        counts[w] = int(count)
+      except:
+        print('WARN - skipping invalid line: {}'.format(line), sys.exc_info())
   return counts
 
 def reverse_key(key_value):
@@ -88,7 +96,7 @@ def parse_sentence(sentence):
   sentence = ' '.join(tokens)
   return sentence, sentence_len, opinion_pos, opinion, aspect_pos, aspect
 
-def to_one_hot(idx, size):
+def to_one_hot(idx, size, value=1.):
   one_hot = np.zeros(size).astype(np.float32)
-  one_hot[int(float(idx))] = 1
+  one_hot[int(float(idx))] = value
   return one_hot

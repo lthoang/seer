@@ -35,3 +35,15 @@ def set_random_seed(seed, gpus=()):
         chainer.cuda.cupy.random.seed(seed)
   # chainer.functions.n_step_rnn directly depends on CHAINER_SEED
   os.environ['CHAINER_SEED'] = str(seed)
+
+if __name__ == '__main__':
+  import sys
+  random_seed, gpu = int(sys.argv[1]), int(sys.argv[2])
+  if gpu >= 0:
+    chainer.cuda.check_cuda_available()
+    chainer.cuda.get_device(gpu).use()
+  set_random_seed(random_seed, (gpu,))
+
+  if gpu >= 0:
+   print([chainer.cuda.cupy.random.randint(1000) for i in range(10)])
+  print([np.random.randint(1000) for i in range(10)])

@@ -4,20 +4,23 @@ import numpy as np
 from tqdm import tqdm
 from chainer import cuda
 import collections
-from util import readline_gzip, readline, load_count
-from defs import Toks, WORD_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME
+from util import readline_gzip, readline, load_count, unique, to_dict, to_one_hot
+from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME
 
 class DataLoader():
   def __init__(self, path, trimfreq=0, gpu=-1):
     self.path = path
     self.trimfreq = trimfreq
-    self.trimmed_word2count, self.word2index, self.index2word = self.read_and_trim_vocab(path, trimfreq)
+    self.trimmed_word2count, self.word2index, self.index2word, self.aspect2index, self.opinion2index = self.read_and_trim_vocab(path, trimfreq)
     self.gpu = gpu
     self.train_file = os.path.join(self.path, TRAIN_FILENAME)
     self.test_file = os.path.join(self.path, TEST_FILENAME)
+    self.train_data = self.get_data_group_by_sentence_len(self.train_file)
 
   def read_and_trim_vocab(self, path, trimfreq):
     word2count = load_count(os.path.join(path, WORD_COUNTS_FILENAME))
+    aspect2count = load_count(os.path.join(path, ASPECT_COUNTS_FILENAME))
+    opinion2count = load_count(os.path.join(path, OPINION_COUNTS_FILENAME))
     trimmed_word2count = collections.Counter()
     index2word = {Toks.UNK: '<UNK>', Toks.BOS: '<BOS>', Toks.EOS: '<EOS>'}
     word2index = {'<UNK>': Toks.UNK, '<BOS>': Toks.BOS, '<EOS>': Toks.EOS}
@@ -33,7 +36,11 @@ class DataLoader():
     trimmed_word2count[word2index['<BOS>']] = 0
     trimmed_word2count[word2index['<EOS>']] = 0
     trimmed_word2count[word2index['<UNK>']] = unknown_counts
-    return trimmed_word2count, word2index, index2word
+    trimmed_aspects = [aspect for aspect in aspect2count.keys() if aspect in word2index]
+    trimmed_opinions = [opinion for opinion in opinion2count.keys() if opinion in word2index]
+    aspect2index = to_dict(['<UNK>'] + trimmed_aspects)
+    opinion2index = to_dict(['<UNK>'] + trimmed_opinions)
+    return trimmed_word2count, word2index, index2word, aspect2index, opinion2index
 
   def get_data_group_by_sentence_len(self, path):
     data_by_sentence_len = {}
@@ -41,7 +48,7 @@ class DataLoader():
       reader = csv.DictReader(f)
       for row in tqdm(reader, desc=path):
         if row['sentence_len'] not in data_by_sentence_len.keys():
-          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
         assert(len(sent_words) > 1)
         sent_inds = []
@@ -51,11 +58,15 @@ class DataLoader():
           else:
             ind = self.word2index['<UNK>']
           sent_inds.append(ind)
-        data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
+        aspect_v = to_one_hot(aspect_index, len(self.aspect2index), score)
+        data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
         data_by_sentence_len[row['sentence_len']]['scores'].append([score])
         data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
         data_by_sentence_len[row['sentence_len']]['aspects_pos'].append([row['aspect_pos']])
+        data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
+        data_by_sentence_len[row['sentence_len']]['aspect_vecs'].append([aspect_v])
         data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
         data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
         data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
@@ -64,7 +75,7 @@ class DataLoader():
     return data_by_sentence_len
 
   def get_train_data(self):
-    return self.get_data_group_by_sentence_len(self.train_file)
+    return self.train_data
 
   def get_test_data(self):
     return self.get_data_group_by_sentence_len(self.test_file)
@@ -83,4 +94,4 @@ class DataLoader():
 if __name__ == '__main__':
   import sys
   loader = DataLoader(sys.argv[1], int(sys.argv[2]))
-  print(loader.get_train_data())
+  print(loader.aspects)

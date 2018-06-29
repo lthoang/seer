@@ -1,14 +1,12 @@
 import numpy as np
 import chainer
-from random_seed import set_random_seed
 
 class SentenceByLengthIterator(chainer.dataset.Iterator):
-  def __init__(self, dataset, batchsize, repeat=True, random_seed=0):
+  def __init__(self, dataset, batchsize, repeat=True):
     self.dataset = dataset
     self.batchsize = batchsize
     self._repeat = repeat
     self.sent_lengths = list(dataset.keys())
-    set_random_seed(random_seed)
     self.length_order = np.random.permutation(len(self.sent_lengths)).astype(np.int32)
     self.current_length_pos = 0
     self.current_df = np.array(self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]['sentences']).astype(np.int32)
@@ -58,23 +56,26 @@ class SentenceByLengthIterator(chainer.dataset.Iterator):
     self.is_new_epoch - serializer('is_new_epoch', self.is_new_epoch)
 
 class SentimentSentenceByLengthIterator(chainer.dataset.Iterator):
-  def __init__(self, dataset, batchsize, repeat=True, random_seed=0):
+  def __init__(self, dataset, batchsize, repeat=True):
     self.dataset = dataset
     self.batchsize = batchsize
     self._repeat = repeat
     self.sent_lengths = list(dataset.keys())
-    set_random_seed(random_seed)
     self.length_order = np.random.permutation(len(self.sent_lengths)).astype(np.int32)
     self.current_length_pos = 0
     self.current_df = self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]
-    self.current_df_sentences = np.array(self.current_df['sentences']).astype(np.int32)
-    self.current_df_scores = np.array(self.current_df['scores']).astype(np.float32)
+    self.current_df_sentences, self.current_df_aspect_vec = self.get_df()
     self.df_order = np.random.permutation(len(self.current_df_sentences)).astype(np.int32)
     self.current_position = 0
     self.epoch = 0
     self.is_new_epoch = False
     self.total_data_count = sum([len(sub['sentences']) for sub in self.dataset.values()])
     self.current_data_count = 0
+
+  def get_df(self):
+    df_sentences = np.array(self.current_df['sentences']).astype(np.int32)
+    df_scores = np.array(self.current_df['aspect_vecs']).astype(np.float32)
+    return df_sentences, df_scores
 
   def __next__(self):
     if not self._repeat and self.epoch > 0:
@@ -84,7 +85,7 @@ class SentimentSentenceByLengthIterator(chainer.dataset.Iterator):
     i_end = i + self.batchsize
     position = self.df_order[i:i_end]
     sentences = self.current_df_sentences.take(position, 0)
-    scores = self.current_df_scores.take(position, 0)
+    aspect_vecs = self.current_df_aspect_vec.take(position, 0)
     if i_end >= len(self.df_order):
       self.current_length_pos += 1
       if self.current_length_pos >= len(self.length_order):
@@ -97,8 +98,7 @@ class SentimentSentenceByLengthIterator(chainer.dataset.Iterator):
         self.is_new_epoch = False
         self.current_data_count += len(position)
       self.current_df = self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]
-      self.current_df_sentences = np.array(self.current_df['sentences']).astype(np.int32)
-      self.current_df_scores = np.array(self.current_df['scores']).astype(np.float32)
+      self.current_df_sentences, self.current_df_aspect_vec = self.get_df()
 
       self.df_order = np.random.permutation(len(self.current_df_sentences)).astype(np.int32)
       self.current_position = 0
@@ -107,7 +107,7 @@ class SentimentSentenceByLengthIterator(chainer.dataset.Iterator):
       self.current_position = i_end
       self.current_data_count += self.batchsize
 
-    return sentences, scores
+    return sentences, aspect_vecs
 
   @property
   def epoch_detail(self):
