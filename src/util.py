@@ -5,7 +5,7 @@ import numpy as np
 from collections import Counter
 from nltk.tokenize import word_tokenize
 from tqdm import tqdm
-
+import csv
 
 OPINION_EXP = re.compile(r'(.*)<o>(.*?)</o>(.*)')
 ASPECT_EXP = re.compile(r'(.*)<f>(.*?)</f>(.*)')
@@ -100,3 +100,19 @@ def to_one_hot(idx, size, value=1.):
   one_hot = np.zeros(size).astype(np.float32)
   one_hot[int(float(idx))] = value
   return one_hot
+
+def flatten_json(json_content):
+  csv_content = {}
+  for k, v in json_content.items():
+    if not isinstance(v, dict):
+      csv_content[k] = v
+    else:
+      for k1, v1 in v.items():
+        csv_content['{}_{}'.format(k,k1)] = v1
+  return csv_content
+
+def dict_to_csv(path, json_content):
+  with open(path, 'w') as f:
+    writer = csv.DictWriter(f, fieldnames=list(json_content.keys()))
+    writer.writeheader()
+    writer.writerow(json_content)

@@ -1,3 +1,4 @@
+import os
 import argparse
 import csv
 from tqdm import tqdm
@@ -7,7 +8,7 @@ from data_loader import DataLoader
 from defs import Toks
 import metrics
 import math
-from util import to_one_hot
+from util import to_one_hot, flatten_json, dict_to_csv
 
 def c2v_predict_top_k(sentence, target_pos, target_word, w, word2index, index2word, model, top_k=10):
   rank = -1
@@ -92,7 +93,7 @@ def parse_arguments():
   parser.add_argument('--input', '-i', default='data/text_completion/test.csv', help='Input data file')
   parser.add_argument('--gpu', '-g', default=-1, type=int, help='GPU device ID')
   parser.add_argument('--model', '-m', default='result/model.params', help='Model info filename')
-  parser.add_argument('--output', '-o', default='result', help='Output result directory')
+  parser.add_argument('--out', '-o', default='result', help='Output result directory')
   parser.add_argument('--top_k', '-k', default=100)
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   args = parser.parse_args()
@@ -109,6 +110,9 @@ def main():
   recall_at = [int(k) for k in args.recall_at.split(',')]
   model_reader = ModelReader(args.model, args.gpu)
   results = test(args.input, model_reader, top_k, recall_at, args.gpu)
+
+  results = flatten_json(results)
+  dict_to_csv(os.path.join(args.out, 'result.csv'), results)
   print(results)
 
 if __name__ == '__main__':
