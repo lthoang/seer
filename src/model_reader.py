@@ -4,7 +4,7 @@ import chainer
 from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
-from nn import Context2Vec, AspectSentiContext2Vec, AspectSentiContext2VecSeq
+from nn import Context2Vec, AspectSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec
 from util import load_dict
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
@@ -54,6 +54,8 @@ class ModelReader():
       model = AspectSentiContext2Vec(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sc2vs':
       model = AspectSentiContext2VecSeq(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    elif params['model_type'] == 'sec2v':
+      model = AspectSentiConcatEmbeddingContext2Vec(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
     return w, word2index, index2word, aspect2index, opinion2index, model

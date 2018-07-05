@@ -75,7 +75,7 @@ def test(path, model_reader, top_k, recall_at, gpu):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       if model_reader.params['model_type'] in ['c2v']:
         words, sim_scores, rank = c2v_predict_top_k(sentence, opinion_pos, opinion, w, word2index, index2word, model, top_k)
-      elif model_reader.params['model_type'] in ['sc2v', 'sc2vs']:
+      elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_v = to_one_hot(aspect_id, len(aspect2index), score)

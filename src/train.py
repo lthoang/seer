@@ -15,7 +15,7 @@ import chainer.optimizers as O
 from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.training import extensions
 
-from nn import Context2Vec, AspectSentiContext2Vec, AspectSentiContext2VecSeq
+from nn import Context2Vec, AspectSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec
 from util import readline_gzip
 from random_seed import set_random_seed
 from data_loader import DataLoader
@@ -70,7 +70,7 @@ def get_dataset_iterator(args, train, test):
   if args.context in ['c2v']:
     train_iter = SentenceByLengthIterator(train, args.batchsize, True)
     test_iter = SentenceByLengthIterator(test, args.batchsize, False)
-  elif args.context in ['sc2v', 'sc2vs']:
+  elif args.context in ['sc2v', 'sc2vs', 'sec2v']:
     train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True)
     test_iter = SentimentSentenceByLengthIterator(test, args.batchsize, False)
   return train_iter, test_iter
@@ -88,6 +88,8 @@ def get_context_model(args, data_loader):
     model = AspectSentiContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2vs':
     model = AspectSentiContext2VecSeq(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+  elif args.context == 'sec2v':
+    model = AspectSentiConcatEmbeddingContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   return model
 
 def parse_arguments():
@@ -107,7 +109,7 @@ def parse_arguments():
   parser.add_argument('--out', '-o', default='result', help='Directory to output the result')
   parser.add_argument('--resume', '-r', default='', help='Resume the training from snapshot')
   parser.add_argument('--debug', action='store_true', help='Use tiny datasets for quick run')
-  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'sc2vs'])
+  parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'sc2vs', 'sec2v'])
   parser.add_argument('--deep', '-deep', default=True, help='Use deep NN architecture')
   parser.add_argument('--random_seed', '-rs', type=int, default=1034, help='Random seed value')
   args = parser.parse_args()
