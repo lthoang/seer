@@ -69,10 +69,10 @@ def export_params(args):
 def get_dataset_iterator(args, train, test):
   if args.context in ['c2v']:
     train_iter = SentenceByLengthIterator(train, args.batchsize, True)
-    test_iter = SentenceByLengthIterator(test, 1, False)
+    test_iter = SentenceByLengthIterator(test, args.batchsize, False)
   elif args.context in ['sc2v', 'sc2vs']:
     train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True)
-    test_iter = SentimentSentenceByLengthIterator(test, 1, False)
+    test_iter = SentimentSentenceByLengthIterator(test, args.batchsize, False)
   return train_iter, test_iter
 
 def get_context_model(args, data_loader):
