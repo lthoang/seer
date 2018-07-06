@@ -9,7 +9,10 @@ from data_loader import DataLoader
 from defs import Toks
 import metrics
 import math
-from util import to_one_hot, flatten_json, dict_to_csv
+from util import to_one_hot, flatten_json, dict_to_csv, json_dump
+
+RANKING_FILENAME = 'rankings.json'
+RESULT_FILENAME = 'results.csv'
 
 def c2v_predict_top_k(sentence_v, target_pos, target_word, w, index2word, model, top_k=10):
   rank = -1
@@ -60,7 +63,7 @@ def get_results(rankings, recall_at=[1,3,5,10]):
   results['recalls'] = dict(zip(recall_at, recalls))
   return results
 
-def test(path, model_reader, top_k, recall_at, gpu):
+def test(path, model_reader, top_k, gpu):
   w = model_reader.w
   word2index = model_reader.word2index
   index2word = model_reader.index2word
@@ -89,18 +92,16 @@ def test(path, model_reader, top_k, recall_at, gpu):
       else:
         raise Exception('Unimplement exception')
       rankings.append(rank)
-
-  results = get_results(rankings, recall_at)
-  return results
+  return rankings
 
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
-  parser.add_argument('--input', '-i', default='data/text_completion/test.csv', help='Input data file')
-  parser.add_argument('--gpu', '-g', default=-1, type=int, help='GPU device ID')
-  parser.add_argument('--model', '-m', default='result/model.params', help='Model info filename')
-  parser.add_argument('--out', '-o', default='result', help='Output result directory')
-  parser.add_argument('--top_k', '-k', default=100)
+  parser.add_argument('-i', '--input', default='data/text_completion/test.csv', help='Input data file')
+  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
+  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
+  parser.add_argument('-o', '--out', default='result', help='Output result directory')
+  parser.add_argument('-k', '--top_k', default=100)
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   args = parser.parse_args()
   print('')
@@ -115,10 +116,11 @@ def main():
   top_k = args.top_k
   recall_at = [int(k) for k in args.recall_at.split(',')]
   model_reader = ModelReader(args.model, args.gpu)
-  results = test(args.input, model_reader, top_k, recall_at, args.gpu)
-
+  rankings = test(args.input, model_reader, top_k, args.gpu)
+  json_dump(rankings, os.path.join(args.out, RANKING_FILENAME))
+  results = get_results(rankings, recall_at)
   results = flatten_json(results)
-  dict_to_csv(os.path.join(args.out, 'result.csv'), results)
+  dict_to_csv(results, os.path.join(args.out, RESULT_FILENAME))
   print(results)
 
 if __name__ == '__main__':

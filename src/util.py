@@ -6,6 +6,7 @@ from collections import Counter
 from nltk.tokenize import word_tokenize
 from tqdm import tqdm
 import csv
+import json
 
 OPINION_EXP = re.compile(r'(.*)<o>(.*?)</o>(.*)')
 ASPECT_EXP = re.compile(r'(.*)<f>(.*?)</f>(.*)')
@@ -111,8 +112,11 @@ def flatten_json(json_content):
         csv_content['{}_{}'.format(k,k1)] = v1
   return csv_content
 
-def dict_to_csv(path, json_content):
+def dict_to_csv(json_content, path):
   with open(path, 'w') as f:
     writer = csv.DictWriter(f, fieldnames=list(json_content.keys()))
     writer.writeheader()
     writer.writerow(json_content)
+
+def json_dump(json_content, path):
+  with open(path, 'w') as f: json.dump(json_content, f)

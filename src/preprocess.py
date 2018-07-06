@@ -5,7 +5,7 @@ import multiprocessing as mp
 from nltk.tokenize import word_tokenize
 from nltk.stem.porter import PorterStemmer
 from math import exp
-from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence
+from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence, json_dump
 from efm_output_parser import EfmOuputParser
 import argparse
 from tqdm import tqdm
@@ -72,9 +72,6 @@ def parse_ids(review_ids, user_ids=[], item_ids=[]):
     user_ids.append(user_id)
     item_ids.append(item_id)
   return user_ids, item_ids
-
-def json_dump(json_content, path):
-  with open(path, 'w') as f: json.dump(json_content, f)
 
 def json_load(path):
   json_content = {}

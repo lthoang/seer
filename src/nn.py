@@ -580,7 +580,6 @@ class AspectSentiConcatEmbeddingContext2VecAspectAttention(chainer.Chain):
       else:
         self.lp_l2r = L.Linear(hidden_units, out_units / 2)
         self.lp_r2l = L.Linear(hidden_units, out_units / 2)
-      
 
     if gpu >= 0:
       self.to_gpu()
