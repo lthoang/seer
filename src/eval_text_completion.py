@@ -10,11 +10,13 @@ from defs import Toks
 import metrics
 import math
 from util import to_one_hot, flatten_json, dict_to_csv, json_dump
+from nltk.corpus import wordnet as wn
+from itertools import chain
 
 RANKING_FILENAME = 'rankings.json'
 RESULT_FILENAME = 'results.csv'
 
-def c2v_predict_top_k(sentence_v, target_pos, target_word, w, index2word, model, top_k=10):
+def c2v_predict_top_k(sentence_v, target_pos, target_words, w, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
@@ -29,13 +31,13 @@ def c2v_predict_top_k(sentence_v, target_pos, target_word, w, index2word, model,
     words.append(index2word[i])
     sim_scores.append(similarity[i])
     count += 1
-    if index2word[i] == target_word:
-      rank = count
+    if index2word[i] in target_words:
+      rank = count if rank < 0 else rank
     if count == top_k: break
 
   return words, sim_scores, rank
 
-def sc2v_predict_top_k(sentence_v, aspect_v, target_pos, target_word, w, index2word, model, top_k=10):
+def sc2v_predict_top_k(sentence_v, aspect_v, target_pos, target_words, w, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
@@ -50,8 +52,8 @@ def sc2v_predict_top_k(sentence_v, aspect_v, target_pos, target_word, w, index2w
     words.append(index2word[i])
     sim_scores.append(similarity[i])
     count += 1
-    if index2word[i] == target_word:
-      rank = count
+    if index2word[i] in target_words:
+      rank = count if rank < 0 else rank
     if count == top_k: break
 
   return words, sim_scores, rank
@@ -82,13 +84,14 @@ def test(path, model_reader, top_k, gpu):
     for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
+      target_words = set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion])
       if model_reader.params['model_type'] in ['c2v']:
-        words, sim_scores, rank = c2v_predict_top_k(sentence_v, opinion_pos, opinion, w_opion2index, index2candidate, model, top_k)
+        words, sim_scores, rank = c2v_predict_top_k(sentence_v, opinion_pos, target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_v = to_one_hot(aspect_id, len(aspect2index), score)
-        words, sim_scores, rank = sc2v_predict_top_k(sentence_v, aspect_v, opinion_pos, opinion, w_opion2index, index2candidate, model, top_k)
+        words, sim_scores, rank = sc2v_predict_top_k(sentence_v, aspect_v, opinion_pos, target_words, w_opion2index, index2candidate, model, top_k)
       else:
         raise Exception('Unimplement exception')
       rankings.append(rank)
