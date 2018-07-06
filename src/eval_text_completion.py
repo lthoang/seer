@@ -2,6 +2,7 @@ import os
 import argparse
 import csv
 from tqdm import tqdm
+import numpy as np
 from chainer.backends import cuda
 from model_reader import ModelReader
 from data_loader import DataLoader
@@ -10,12 +11,11 @@ import metrics
 import math
 from util import to_one_hot, flatten_json, dict_to_csv
 
-def c2v_predict_top_k(sentence, target_pos, target_word, w, word2index, index2word, model, top_k=10):
+def c2v_predict_top_k(sentence_v, target_pos, target_word, w, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
 
-  sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
   context_v = model.get_context_vector(sentence_v, target_pos)
   context_v = context_v / math.sqrt((context_v * context_v).sum())
   similarity = (w.dot(context_v) + 1.0) / 2 # Cosine similarity can be negative, mapping similarity to [0,1]
@@ -32,12 +32,11 @@ def c2v_predict_top_k(sentence, target_pos, target_word, w, word2index, index2wo
 
   return words, sim_scores, rank
 
-def sc2v_predict_top_k(sentence, aspect_v, target_pos, target_word, w, word2index, index2word, model, top_k=10):
+def sc2v_predict_top_k(sentence_v, aspect_v, target_pos, target_word, w, index2word, model, top_k=10):
   rank = -1
   words = []
   sim_scores = []
 
-  sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
   context_v = model.get_context_vector(sentence_v, target_pos, aspect_v)
   context_v = context_v / math.sqrt((context_v * context_v).sum())
   similarity = (w.dot(context_v) + 1.0) / 2 # Cosine similarity can be negative, mapping similarity to [0,1]
@@ -66,20 +65,27 @@ def test(path, model_reader, top_k, recall_at, gpu):
   word2index = model_reader.word2index
   index2word = model_reader.index2word
   aspect2index = model_reader.aspect2index
+  opinion2index = model_reader.opinion2index
   model = model_reader.model
+
+  xp = cuda.cupy if gpu >= 0 else np
+  candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
+  w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
+  index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
 
   rankings = []
   with open(path, 'r') as f:
     reader = csv.DictReader(f)
     for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
+      sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
       if model_reader.params['model_type'] in ['c2v']:
-        words, sim_scores, rank = c2v_predict_top_k(sentence, opinion_pos, opinion, w, word2index, index2word, model, top_k)
+        words, sim_scores, rank = c2v_predict_top_k(sentence_v, opinion_pos, opinion, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_v = to_one_hot(aspect_id, len(aspect2index), score)
-        words, sim_scores, rank = sc2v_predict_top_k(sentence, aspect_v, opinion_pos, opinion, w, word2index, index2word, model, top_k)
+        words, sim_scores, rank = sc2v_predict_top_k(sentence_v, aspect_v, opinion_pos, opinion, w_opion2index, index2candidate, model, top_k)
       else:
         raise Exception('Unimplement exception')
       rankings.append(rank)
