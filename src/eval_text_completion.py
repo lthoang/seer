@@ -85,7 +85,7 @@ def test(path, model_reader, top_k, gpu):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
       target_words = set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion])
-      if model_reader.params['model_type'] in ['c2v']:
+      if model_reader.params['model_type'] in ['c2v', 'rsc2v']:
         words, sim_scores, rank = c2v_predict_top_k(sentence_v, opinion_pos, target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
