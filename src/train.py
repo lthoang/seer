@@ -133,6 +133,8 @@ def parse_arguments():
 
 def main():
   args = parse_arguments()
+  if not os.path.exists(args.out):
+    os.makedirs(args.out)
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()

@@ -112,6 +112,8 @@ def parse_arguments():
 
 def main():
   args = parse_arguments()
+  if not os.path.exists(args.out):
+    os.makedirs(args.out)
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
@@ -123,8 +125,8 @@ def main():
   json_dump(rankings, os.path.join(args.out, RANKING_FILENAME))
   results = get_results(rankings, recall_at)
   results = flatten_json(results)
-  dict_to_csv(results, os.path.join(args.out, RESULT_FILENAME))
   print(results)
+  dict_to_csv(results, os.path.join(args.out, RESULT_FILENAME))
 
 if __name__ == '__main__':
   main()
