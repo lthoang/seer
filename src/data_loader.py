@@ -66,7 +66,7 @@ class DataLoader():
         data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
         data_by_sentence_len[row['sentence_len']]['aspects_pos'].append([row['aspect_pos']])
         data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
-        data_by_sentence_len[row['sentence_len']]['aspect_vecs'].append([aspect_v])
+        data_by_sentence_len[row['sentence_len']]['aspect_vecs'].append(aspect_v)
         data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
         data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
         data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
