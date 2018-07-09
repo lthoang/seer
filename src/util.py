@@ -118,5 +118,9 @@ def dict_to_csv(json_content, path):
     writer.writeheader()
     writer.writerow(json_content)
 
-def json_dump(json_content, path):
+def dump_json(json_content, path):
   with open(path, 'w') as f: json.dump(json_content, f)
+
+def load_json(path):
+  with open(path, 'r') as f:
+    return json.load(f)

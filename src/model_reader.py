@@ -5,7 +5,7 @@ from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
 from nn import Context2Vec, AspectSentiContext2Vec, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
-from util import load_dict
+from util import load_dict, load_json
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
 class ModelReader():
@@ -13,7 +13,7 @@ class ModelReader():
     self.gpu = gpu
     self.xp = cuda.cupy if gpu >= 0 else np
     self.params = self.read_config_file(config_file)
-    self.w, self.word2index, self.index2word, self.aspect2index, self.opinion2index, self.model = self.read_model(self.params)
+    self.w, self.word2index, self.index2word, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
 
   def read_config_file(self, filename):
     params = {}
@@ -34,6 +34,7 @@ class ModelReader():
     vocab_file = os.path.join(params['config_path'], params['vocab_filename'])
     aspect_file = os.path.join(params['config_path'], params['aspect_filename'])
     opinion_file = os.path.join(params['config_path'], params['opinion_filename'])
+    aspect_opinions_file = os.path.join(params['config_path'], params['aspect_opinions_filename'])
     model_file = os.path.join(params['config_path'], params['best_model_filename'])
 
     context_word_units = int(params['unit'])
@@ -43,6 +44,7 @@ class ModelReader():
     word2index = load_dict(vocab_file)
     aspect2index = load_dict(aspect_file)
     opinion2index = load_dict(opinion_file)
+    aspect_opinions = load_json(aspect_opinions_file)
     index2word = {v:k for k,v in word2index.items()}
 
     cs = [1 for _ in range(len(word2index))] # dummy word counts - not used for eval
@@ -62,4 +64,4 @@ class ModelReader():
       model = AspectSentiConcatEmbeddingContext2VecAspectAttention(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
-    return w, word2index, index2word, aspect2index, opinion2index, model
+    return w, word2index, index2word, aspect2index, opinion2index, aspect_opinions, model

@@ -80,16 +80,17 @@ class DataLoader():
   def get_test_data(self):
     return self.get_data_group_by_sentence_len(self.test_file)
 
-  def get_opinion_completion_data(self, path):
-    opinion_sentences = []
-    with open(path, 'r') as f:
+  def get_aspect_opinions(self):
+    aspect_opinions = {}
+    with open(self.train_file, 'r') as f:
       reader = csv.DictReader(f)
-      for row in tqdm(reader, ascii=True, desc=path):
-        opinion_sentences.append((row['opinion_pos'], row['opinion'], row['sentence']))
-    return opinion_sentences
-
-  def get_test_opinion_completion(self):
-    return self.get_opinion_completion_data(self.test_file)
+      for row in tqdm(reader, desc=self.train_file):
+        aspect, opinion = row['aspect'], row['opinion']
+        if aspect not in aspect_opinions:
+          aspect_opinions[aspect] = []
+        if opinion not in aspect_opinions[aspect]:
+          aspect_opinions[aspect].append(opinion)
+    return aspect_opinions
 
 if __name__ == '__main__':
   import sys

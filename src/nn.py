@@ -146,7 +146,8 @@ class Context2Vec(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position):
+  def get_context_vector(self, x):
+    sent, position = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
@@ -279,7 +280,8 @@ class AspectSentiContext2Vec(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position, aspect_senti):
+  def get_context_vector(self, x):
+    sent, position, aspect_senti = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
@@ -419,7 +421,8 @@ class RandomSentiContext2Vec(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position):
+  def get_context_vector(self, x):
+    sent, position = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
@@ -554,7 +557,8 @@ class AspectSentiContext2VecSeq(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position, aspect_senti):
+  def get_context_vector(self, x):
+    sent, position, aspect_senti = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
@@ -688,7 +692,8 @@ class AspectSentiConcatEmbeddingContext2Vec(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position, aspect_senti):
+  def get_context_vector(self, x):
+    sent, position, aspect_senti = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
@@ -823,7 +828,8 @@ class AspectSentiConcatEmbeddingContext2VecAspectAttention(chainer.Chain):
 
     return accum_loss
 
-  def get_context_vector(self, sent, position, aspect_senti):
+  def get_context_vector(self, x):
+    sent, position, aspect_senti = x
     self.reset_state()
     sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)

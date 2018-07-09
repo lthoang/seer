@@ -5,7 +5,7 @@ import multiprocessing as mp
 from nltk.tokenize import word_tokenize
 from nltk.stem.porter import PorterStemmer
 from math import exp
-from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence, json_dump
+from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence, dump_json
 from efm_output_parser import EfmOuputParser
 import argparse
 from tqdm import tqdm
@@ -196,9 +196,9 @@ def export_count(path, output_dir):
     save_count(aspects, os.path.join(output_dir, ASPECT_COUNTS_FILENAME))
     save_count(opinions, os.path.join(output_dir, OPINION_COUNTS_FILENAME))
 
-def json_dump_profile(profile_filename, output_path, review_ids):
+def dump_json_profile(profile_filename, output_path, review_ids):
   profile = profile_parser(profile_filename, review_ids)
-  json_dump(profile, output_path)
+  dump_json(profile, output_path)
 
 def parse_args():
   parser = argparse.ArgumentParser()
@@ -235,10 +235,10 @@ def main():
       filtered_test_review_ids.append(review_id)
 
   if args.task == 'dic':
-    mp.Process(target=json_dump_profile, args=(args.pos_profile_file, os.path.join(args.out, 'pos_profile.json'), review_ids)).start()
-    mp.Process(target=json_dump_profile, args=(args.neg_profile_file, os.path.join(args.out, 'neg_profile.json'), review_ids)).start()
-    mp.Process(target=json_dump_profile, args=(args.pos_profile_file, os.path.join(args.out, 'test_pos_profile.json'), filtered_test_review_ids)).start()
-    mp.Process(target=json_dump_profile, args=(args.neg_profile_file, os.path.join(args.out, 'test_neg_profile.json'), filtered_test_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, os.path.join(args.out, 'pos_profile.json'), review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, os.path.join(args.out, 'neg_profile.json'), review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, os.path.join(args.out, 'test_pos_profile.json'), filtered_test_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, os.path.join(args.out, 'test_neg_profile.json'), filtered_test_review_ids)).start()
     return
 
   # load profile from json

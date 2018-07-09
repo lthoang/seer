@@ -16,7 +16,7 @@ from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.training import extensions
 
 from nn import Context2Vec, AspectSentiContext2Vec, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
-from util import readline_gzip
+from util import readline_gzip, dump_json
 from random_seed import set_random_seed
 from data_loader import DataLoader
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
@@ -64,6 +64,7 @@ def export_params(args):
     f.write('vocab_filename\t{}\n'.format(args.vocab_file))
     f.write('aspect_filename\t{}\n'.format(args.aspect_file))
     f.write('opinion_filename\t{}\n'.format(args.opinion_file))
+    f.write('aspect_opinions_filename\t{}\n'.format(args.aspect_opinions_file))
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
 def get_dataset_iterator(args, train, test):
@@ -105,6 +106,7 @@ def parse_arguments():
   parser.add_argument('--vocab_file', '-v', default='vocab.dic', help='Vocabulary output filename')
   parser.add_argument('--aspect_file', '-as', default='aspects.dic', help='Aspect vocabulary output filename')
   parser.add_argument('--opinion_file', '-op', default='opinions.dic', help='Opinion vocabulary output filename')
+  parser.add_argument('--aspect_opinions_file', '-ao', default='aspect_opinion.json', help='Aspect-opinion output filename')
   parser.add_argument('--model_prefix', '-m', default='model', help='Model output prefix filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
@@ -143,6 +145,7 @@ def main():
   dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
   dump_vocab(os.path.join(args.out, args.aspect_file), data_loader.aspect2index)
   dump_vocab(os.path.join(args.out, args.opinion_file), data_loader.opinion2index)
+  dump_json(data_loader.get_aspect_opinions(), os.path.join(args.out, args.aspect_opinions_file))
 
   train = data_loader.get_train_data()
   test = data_loader.get_test_data()
