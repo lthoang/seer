@@ -6,16 +6,13 @@ import numpy as np
 from chainer.backends import cuda
 from model_reader import ModelReader
 from data_loader import DataLoader
-from defs import Toks
+from defs import Toks, RESULT_FILENAME, FULL_TEST_RESULTS_FILENAME, RANKING_FILENAME
 import metrics
 import math
 from util import to_one_hot, flatten_json, dict_to_csv, dump_json
 from nltk.corpus import wordnet as wn
 from itertools import chain
 
-RANKING_FILENAME = 'rankings.json'
-FULL_TEST_RESULTS_FILENAME = 'full.json'
-RESULT_FILENAME = 'results.csv'
 
 def predict_top_k(x, target_words, w, index2word, model, top_k=10):
   rank = -1

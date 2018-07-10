@@ -16,3 +16,6 @@ ASPECT_COUNTS_FILENAME = 'a_counts'
 TOTAL_COUNTS_FILENAME = 'totals'
 OPINION_COUNTS_FILENAME = 'o_counts'
 DATA_FIELD_NAMES = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion', 'sentence', 'sentence_len', 'count']
+RANKING_FILENAME = 'rankings.json'
+FULL_TEST_RESULTS_FILENAME = 'full.json'
+RESULT_FILENAME = 'results.csv'
