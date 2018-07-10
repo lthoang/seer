@@ -12,7 +12,7 @@ from tqdm import tqdm
 import re
 import json
 import csv
-from defs import EFM_ARFF_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TEST_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME
+from defs import EFM_ARFF_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TEST_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME, DATA_FIELD_NAMES
 
 def profile_parser(path, review_ids):
   results = {}
@@ -142,8 +142,7 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
   stemmer = PorterStemmer()
 
   with open(os.path.join(output_dir, filename), 'w') as f:
-    fieldnames = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion', 'sentence', 'sentence_len', 'count']
-    writer = csv.DictWriter(f, fieldnames=fieldnames)
+    writer = csv.DictWriter(f, fieldnames=DATA_FIELD_NAMES)
     writer.writeheader()
     for k, v in tqdm(pos_profile.items(), desc='Export sentences from pos profile to {}'.format(filename)):
       user_id, item_id, overall_rating = parse_review_id(k)

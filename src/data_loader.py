@@ -1,13 +1,15 @@
 import os
 import csv
 import numpy as np
+import math
 from tqdm import tqdm
 from chainer import cuda
 import collections
 from util import readline_gzip, readline, load_count, unique, to_dict, to_one_hot
-from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME
+from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME, SENT_COUNTS_FILENAME
 
 class DataLoader():
+  sent_counts_filename = SENT_COUNTS_FILENAME
   def __init__(self, path, trimfreq=0, gpu=-1):
     self.path = path
     self.trimfreq = trimfreq
@@ -15,7 +17,8 @@ class DataLoader():
     self.gpu = gpu
     self.train_file = os.path.join(self.path, TRAIN_FILENAME)
     self.test_file = os.path.join(self.path, TEST_FILENAME)
-    self.train_data = self.get_data_group_by_sentence_len(self.train_file)
+    self.total_words = sum(self.trimmed_word2count.values())
+    self.fds = []
 
   def read_and_trim_vocab(self, path, trimfreq):
     word2count = load_count(os.path.join(path, WORD_COUNTS_FILENAME))
@@ -74,8 +77,55 @@ class DataLoader():
         data_by_sentence_len[row['sentence_len']]['ratings'].append([row['overall']])
     return data_by_sentence_len
 
+  def open(self, batchsize=100):
+    self.fds = []
+    with open(os.path.join(self.path, self.sent_counts_filename)) as f:
+      for line in f:
+        [filename, count] = line.strip().split()
+        batches = int(math.ceil(float(count) / batchsize))
+        fd = open(os.path.join(self.path, filename), 'r')
+        reader = csv.DictReader(fd)
+        self.fds = self.fds + [reader] * batches
+    np.random.shuffle(self.fds)
+
+  def read_batch(self, reader, batchsize, word2index):
+    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+    for row in reader:
+      if len(batch['sentences']) >= batchsize: break
+      sent_words = row['sentence'].split()
+      assert(len(sent_words) > 1)
+      sent_inds = []
+      for word in sent_words:
+        if word in word2index:
+          ind = word2index[word]
+        else:
+          ind = word2index['<UNK>']
+        sent_inds.append(ind)
+      score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+      aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
+      aspect_v = to_one_hot(aspect_index, len(self.aspect2index), score)
+      batch['sentences'].append(sent_inds)
+      batch['scores'].append([score])
+      batch['aspects'].append([row['aspect']])
+      batch['aspects_pos'].append([row['aspect_pos']])
+      batch['aspect_ids'].append([aspect_index])
+      batch['aspect_vecs'].append(aspect_v)
+      batch['opinions'].append([row['opinion']])
+      batch['opinions_pos'].append([row['opinion_pos']])
+      batch['item_ids'].append([row['asin']])
+      batch['user_ids'].append([row['reviewerID']])
+      batch['ratings'].append([row['overall']])
+    return batch
+
+  def batch_iter(self, batchsize=100):
+    for fd in self.fds:
+      batch = self.read_batch(fd, batchsize, self.word2index)
+      if len(batch['sentences']) > 0:
+        yield batch
+    yield {}
+
   def get_train_data(self):
-    return self.train_data
+    return self.get_data_group_by_sentence_len(self.train_file)
 
   def get_test_data(self):
     return self.get_data_group_by_sentence_len(self.test_file)

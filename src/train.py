@@ -20,7 +20,7 @@ from util import readline_gzip, dump_json
 from random_seed import set_random_seed
 from data_loader import DataLoader
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
-from data_iterator import SentenceByLengthIterator, SentimentSentenceByLengthIterator
+from data_iterator import SentenceIterator, SentenceDynamicIterator, SentimentSentenceIterator, SentimentSentenceDynamicIterator
 
 def convert_c2v(batch, device):
   if device >= 0:
@@ -67,13 +67,13 @@ def export_params(args):
     f.write('aspect_opinions_filename\t{}\n'.format(args.aspect_opinions_file))
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
-def get_dataset_iterator(args, train, test):
+def get_dataset_iterator(args, data_loader):
   if args.context in ['c2v', 'rsc2v']:
-    train_iter = SentenceByLengthIterator(train, args.batchsize, True)
-    test_iter = SentenceByLengthIterator(test, args.batchsize, False)
+    train_iter = SentenceDynamicIterator(data_loader, args.batchsize, True)
+    test_iter = SentenceIterator(data_loader.get_test_data(), args.batchsize, False)
   elif args.context in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
-    train_iter = SentimentSentenceByLengthIterator(train, args.batchsize, True)
-    test_iter = SentimentSentenceByLengthIterator(test, args.batchsize, False)
+    train_iter = SentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
+    test_iter = SentimentSentenceIterator(data_loader.get_test_data(), args.batchsize, False)
   return train_iter, test_iter
 
 def get_context_model(args, data_loader):
@@ -147,10 +147,7 @@ def main():
   dump_vocab(os.path.join(args.out, args.opinion_file), data_loader.opinion2index)
   dump_json(data_loader.get_aspect_opinions(), os.path.join(args.out, args.aspect_opinions_file))
 
-  train = data_loader.get_train_data()
-  test = data_loader.get_test_data()
-
-  train_iter, test_iter = get_dataset_iterator(args, train, test)
+  train_iter, test_iter = get_dataset_iterator(args, data_loader)
 
   model = get_context_model(args, data_loader)
 

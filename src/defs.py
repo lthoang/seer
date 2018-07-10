@@ -13,4 +13,6 @@ EFM_ARFF_FILENAME = 'efm.arff'
 SENT_COUNTS_FILENAME = 's_counts'
 WORD_COUNTS_FILENAME = 'w_counts'
 ASPECT_COUNTS_FILENAME = 'a_counts'
+TOTAL_COUNTS_FILENAME = 'totals'
 OPINION_COUNTS_FILENAME = 'o_counts'
+DATA_FIELD_NAMES = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion', 'sentence', 'sentence_len', 'count']

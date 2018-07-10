@@ -45,5 +45,5 @@ if __name__ == '__main__':
   set_random_seed(random_seed, (gpu,))
 
   if gpu >= 0:
-   print([chainer.cuda.cupy.random.randint(1000) for i in range(10)])
+    print([chainer.cuda.cupy.random.randint(1000) for i in range(10)])
   print([np.random.randint(1000) for i in range(10)])
