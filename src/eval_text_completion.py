@@ -59,11 +59,14 @@ def test(path, model_reader, top_k, gpu, strategy):
 
   rankings = []
   full_results = {'expected': [], 'predict': [], 'rank': []}
+
   with open(path, 'r') as f:
     reader = csv.DictReader(f)
+
     for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
+
       if strategy == 'word':
         target_words = [opinion]
       elif strategy == 'synonym':
@@ -74,6 +77,13 @@ def test(path, model_reader, top_k, gpu, strategy):
         w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
         index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
         target_words = [opinion]
+      elif strategy == 'aspect-opinion-synonym':
+        candidates = model_reader.aspect_opinions[row['aspect']] if row['aspect'] in aspect2index else ['<UNK>']
+        candidate2wordindex = {o: word2index[o] for o in candidates if o in word2index}
+        w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
+        index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
+        target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
+
       if model_reader.params['model_type'] in ['c2v', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
@@ -98,7 +108,7 @@ def parse_arguments():
   parser.add_argument('-o', '--out', default='result', help='Output result directory')
   parser.add_argument('-k', '--top_k', default=100)
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
-  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion'])
+  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
   parser.add_argument('--debug', action='store_true', help='Export full result for investigation')
   parser.set_defaults(debug=False)
   args = parser.parse_args()
