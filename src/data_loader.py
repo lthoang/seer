@@ -49,7 +49,7 @@ class DataLoader():
     data_by_sentence_len = {}
     with open(path, 'r') as f:
       reader = csv.DictReader(f)
-      for row in tqdm(reader, desc=path):
+      for row in tqdm(reader, desc='Read data from {} into memory'.format(path)):
         if row['sentence_len'] not in data_by_sentence_len.keys():
           data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
@@ -134,7 +134,7 @@ class DataLoader():
     aspect_opinions = {}
     with open(self.train_file, 'r') as f:
       reader = csv.DictReader(f)
-      for row in tqdm(reader, desc=self.train_file):
+      for row in tqdm(reader, desc='Getting aspect-opinion pairs at {}'.format(self.train_file)):
         aspect, opinion = row['aspect'], row['opinion']
         if aspect not in aspect_opinions:
           aspect_opinions[aspect] = []
