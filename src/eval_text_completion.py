@@ -54,6 +54,9 @@ def test(path, model_reader, top_k, gpu, strategy):
   w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
   index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
 
+
+  aspect2eval = {}
+  opinion2eval = {}
   rankings = []
   full_results = {'expected': [], 'predict': [], 'rank': []}
 
@@ -63,23 +66,27 @@ def test(path, model_reader, top_k, gpu, strategy):
     for row in tqdm(reader, desc=path):
       opinion_pos, opinion, sentence = int(row['opinion_pos']), row['opinion'], row['sentence']
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
+      aspect = row['aspect']
 
-      if strategy == 'word':
+      if strategy in ['word', 'aspect-opinion']:
         target_words = [opinion]
-      elif strategy == 'synonym':
-        target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
-      elif strategy == 'aspect-opinion':
-        candidates = model_reader.aspect_opinions[row['aspect']] if row['aspect'] in aspect2index else ['<UNK>']
-        candidate2wordindex = {o: word2index[o] for o in candidates if o in word2index}
-        w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
-        index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
-        target_words = [opinion]
-      elif strategy == 'aspect-opinion-synonym':
-        candidates = model_reader.aspect_opinions[row['aspect']] if row['aspect'] in aspect2index else ['<UNK>']
-        candidate2wordindex = {o: word2index[o] for o in candidates if o in word2index}
-        w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
-        index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
-        target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
+      elif strategy in ['synonym', 'aspect-opinion-synonym']:
+        if opinion not in opinion2eval:
+          target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
+          opinion2eval[opinion] = target_words
+        else:
+          target_words = opinion2eval[opinion]
+
+      if strategy in ['aspect-opinion', 'aspect-opinion-synonym']:
+        if aspect not in aspect2eval:
+          candidates = model_reader.aspect_opinions[aspect] if aspect in aspect2index else ['<UNK>']
+          candidate2wordindex = {o: word2index[o] for o in candidates if o in word2index}
+          w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
+          index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
+          aspect2eval[aspect] = {'w_opinion2index': w_opion2index, 'index2candidate': index2candidate}
+        else:
+          w_opion2index = aspect2eval[aspect]['w_opinion2index']
+          index2candidate = aspect2eval[aspect]['index2candidate']
 
       if model_reader.params['model_type'] in ['c2v', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
