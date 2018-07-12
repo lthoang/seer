@@ -334,7 +334,7 @@ class RandomSentiContext2Vec(chainer.Chain):
   def get_rand_senti_arr(self, batchsize):
     one_hot = self.xp.eye(self.n_aspect)[self.xp.random.choice(self.n_aspect, batchsize)].astype(self.xp.float32)
     rand = self.xp.random.random((batchsize, self.n_aspect)).astype(self.xp.float32)
-    return one_hot * rand
+    return one_hot * (rand * 4 + 1) # score range from 1 to 5
 
   def _contexts_rep(self, sent_arr):
     batch_size = len(sent_arr)
