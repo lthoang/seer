@@ -290,6 +290,131 @@ class AspectSentiContext2Vec(chainer.Chain):
     sent_y = self._contexts_rep(sent_arr, aspect_senti_arr)
     return sent_y[position].data[0]
 
+class Context2VecAspectSenti(chainer.Chain):
+  """
+  Sentiment context model
+  """
+
+  def __init__(self, deep, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
+    super(Context2VecAspectSenti, self).__init__()
+    with self.init_scope():
+      self.l2r_embed=L.EmbedID(n_vocab, n_units)
+      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.loss_func=loss_func
+      self.l2r_1 = L.LSTM(n_units, hidden_units)
+      self.r2l_1 = L.LSTM(n_units, hidden_units)
+      if deep:
+        self.l3 = L.Linear(2 * hidden_units + n_aspect, 2 * hidden_units)
+        self.l4 = L.Linear(2 * hidden_units, out_units)
+      else:
+        self.lp_l2r = L.Linear(hidden_units + n_aspect, out_units / 2)
+        self.lp_r2l = L.Linear(hidden_units, out_units / 2)
+
+    if gpu >= 0:
+      self.to_gpu()
+    self.l2r_embed.W.data = self.xp.random.normal(0, math.sqrt(1. / self.l2r_embed.W.data.shape[0]), self.l2r_embed.W.data.shape).astype(self.xp.float32)
+    self.r2l_embed.W.data = self.xp.random.normal(0, math.sqrt(1. / self.r2l_embed.W.data.shape[0]), self.r2l_embed.W.data.shape).astype(self.xp.float32)
+    self.train = train
+    self.deep = deep
+    self.drop_ratio = drop_ratio
+
+  def __call__(self, sent, aspect_senti):
+    self.reset_state()
+    loss = self._calculate_loss(sent, aspect_senti)
+    reporter.report({'loss': loss}, self)
+    return loss
+
+  def reset_state(self):
+    self.l2r_1.reset_state()
+    self.r2l_1.reset_state()
+
+  def _contexts_rep(self, sent_arr, aspect_senti_arr):
+    batch_size = len(sent_arr)
+
+    bos = self.xp.full((batch_size, 1), Toks.BOS, dtype=self.xp.int32)
+    eos = self.xp.full((batch_size, 1), Toks.EOS, dtype=self.xp.int32)
+
+    l2r_sent = self.xp.hstack((bos, sent_arr))          # <bos> a b c
+    r2l_sent = self.xp.hstack((eos, sent_arr[:, ::-1])) # <eos> c b a
+
+
+    l2r_sent_h = []
+    for i in range(l2r_sent.shape[1]-1): # ignore the last word in the sentence
+      c = chainer.Variable(l2r_sent[:, i])
+      e = self.l2r_embed(c)
+      if self.drop_ratio > 0:
+        with chainer.using_config('train', self.train):
+          e = F.dropout(e, ratio=self.drop_ratio)
+      h = self.l2r_1(e)
+      l2r_sent_h.append(h)
+
+    r2l_sent_h = []
+    for i in range(r2l_sent.shape[1]-1): # ignore the last word in the sentence
+      c = chainer.Variable(r2l_sent[:, i])
+      e = self.r2l_embed(c)
+      if self.drop_ratio > 0:
+        with chainer.using_config('train', self.train):
+          e = F.dropout(e, ratio=self.drop_ratio)
+      h = self.r2l_1(e)
+      r2l_sent_h.append(h)
+
+    r2l_sent_h.reverse()
+
+    aspect_senti_v = chainer.Variable(aspect_senti_arr)
+
+    sent_bi_h = []
+    for l2r_h, r2l_h in zip(l2r_sent_h, r2l_sent_h):
+      if not self.deep:
+        if self.drop_ratio > 0:
+          with chainer.using_config('train', self.train):
+            l2r_h = F.dropout(l2r_h, ratio=self.drop_ratio)
+            r2l_h = F.dropout(r2l_h, ratio=self.drop_ratio)
+        l2r_h = self.lp_l2r(l2r_h)
+        r2l_h = self.lp_r2l(r2l_h)
+      bi_h = F.concat((aspect_senti_v, l2r_h, r2l_h))
+      sent_bi_h.append(bi_h)
+
+    if self.deep:
+      sent_y = []
+      for bi_h in sent_bi_h:
+        if self.drop_ratio > 0:
+          with chainer.using_config('train', self.train):
+            h1 = F.relu(self.l3(F.dropout(bi_h, ratio=self.drop_ratio)))
+            y = self.l4(F.dropout(h1, ratio=self.drop_ratio))
+        else:
+          h1 = F.relu(self.l3(bi_h))
+          y = self.l4(h1)
+        sent_y.append(y)
+      return sent_y
+    else:
+      return sent_bi_h
+
+  def _calculate_loss(self, sent, aspect_senti):
+    sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
+    aspect_senti_arr = self.xp.asarray(aspect_senti, dtype=self.xp.float32)
+    sent_y = self._contexts_rep(sent_arr, aspect_senti_arr)
+    sent_x = []
+    for i in range(sent_arr.shape[1]):
+      x = chainer.Variable(sent_arr[:, i])
+      sent_x.append(x)
+
+    accum_loss = None
+    for y,x in zip(sent_y, sent_x):
+      loss = self.loss_func(y, x)
+      accum_loss = accum_loss + loss if accum_loss is not None else loss
+
+    return accum_loss
+
+  def get_context_vector(self, x):
+    sent, position, aspect_senti = x
+    self.reset_state()
+    sent = [sent] # used for eval - no minibatching here for now
+    sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
+    aspect_senti = [aspect_senti]
+    aspect_senti_arr = self.xp.asarray(aspect_senti, dtype=self.xp.float32)
+    sent_y = self._contexts_rep(sent_arr, aspect_senti_arr)
+    return sent_y[position].data[0]
+
 class RandomSentiContext2Vec(chainer.Chain):
   """
   Random sentiment context model

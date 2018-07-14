@@ -90,7 +90,7 @@ def test(path, model_reader, top_k, gpu, strategy):
 
       if model_reader.params['model_type'] in ['c2v', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
-      elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
+      elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_v = to_one_hot(aspect_id, len(aspect2index), score)

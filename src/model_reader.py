@@ -4,7 +4,7 @@ import chainer
 from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
-from nn import Context2Vec, AspectSentiContext2Vec, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
+from nn import Context2Vec, AspectSentiContext2Vec, Context2VecAspectSenti, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
 from util import load_dict, load_json
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
@@ -54,6 +54,8 @@ class ModelReader():
       model = Context2Vec(deep, self.gpu, max(word2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sc2v':
       model = AspectSentiContext2Vec(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    elif params['model_type'] == 'c2vs':
+      model = Context2VecAspectSenti(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'rsc2v':
       model = RandomSentiContext2Vec(deep, self.gpu, max(word2index.values()) + 1, max(aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sc2vs':
