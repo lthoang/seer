@@ -13,7 +13,7 @@ import chainer.initializers as I
 import chainer.links as L
 import chainer.optimizers as O
 from chainer import reporter, iterators, optimizers, serializers, training
-from chainer.training import extensions
+from chainer.training import extensions, triggers
 
 from nn import Context2Vec, AspectSentiContext2Vec, Context2VecAspectSenti, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
 from util import readline_gzip, dump_json
@@ -39,28 +39,11 @@ def dump_vocab(filename, word2index):
     for k, v in word2index.items():
       f.write('%s %d\n' % (k, v))
 
-def get_min_loss_validation_epoch(log_filename):
-  best_epoch = None
-  min_loss = 100000000
-  with open(log_filename) as f:
-    log = json.load(f)
-
-    for record in log:
-      if record['validation/main/loss'] < min_loss:
-        min_loss = record['validation/main/loss']
-        best_epoch = record['epoch']
-
-  return best_epoch
-
 def export_params(args):
-  with open('{}.params'.format(os.path.join(args.out, args.model_prefix)), 'w') as f:
-    f.write('model_prefix\t{}\n'.format(args.model_prefix))
+  with open('{}.params'.format(os.path.join(args.out, args.model_file)), 'w') as f:
+    f.write('model_filename\t{}\n'.format(args.model_file))
     f.write('model_type\t{}\n'.format(args.context))
-    f.write('deep\t{}\n'.format(args.deep))
     f.write('unit\t{}\n'.format(args.unit))
-    best_epoch = get_min_loss_validation_epoch(os.path.join(args.out, 'log'))
-    f.write('best_epoch\t{}\n'.format(best_epoch))
-    f.write('best_model_filename\t{}_epoch_{}\n'.format(args.model_prefix, best_epoch))
     f.write('vocab_filename\t{}\n'.format(args.vocab_file))
     f.write('aspect_filename\t{}\n'.format(args.aspect_file))
     f.write('opinion_filename\t{}\n'.format(args.opinion_file))
@@ -77,6 +60,8 @@ def get_dataset_iterator(args, data_loader):
   return train_iter, test_iter
 
 def get_context_model(args, data_loader):
+  n_vocab = max(data_loader.word2index.values()) + 1
+  n_aspect = max(data_loader.aspect2index.values()) + 1
   context_word_units = args.unit
   lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * args.unit
   target_word_units = IN_TO_OUT_UNITS_RATIO * args.unit
@@ -84,19 +69,19 @@ def get_context_model(args, data_loader):
   loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM, args.ns_power)
   loss_func.W.data[...] = 0
   if args.context == 'c2v':
-    model = Context2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = Context2Vec(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2v':
-    model = AspectSentiContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = AspectSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'c2vs':
-    model = Context2VecAspectSenti(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'rsc2v':
-    model = RandomSentiContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = RandomSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2vs':
-    model = AspectSentiContext2VecSeq(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = AspectSentiContext2VecSeq(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sec2v':
-    model = AspectSentiConcatEmbeddingContext2Vec(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = AspectSentiConcatEmbeddingContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sec2va':
-    model = AspectSentiConcatEmbeddingContext2VecAspectAttention(args.deep, args.gpu, max(data_loader.word2index.values()) + 1, max(data_loader.aspect2index.values()) + 1, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+    model = AspectSentiConcatEmbeddingContext2VecAspectAttention(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   return model
 
 def parse_arguments():
@@ -109,7 +94,7 @@ def parse_arguments():
   parser.add_argument('--aspect_file', '-as', default='aspects.dic', help='Aspect vocabulary output filename')
   parser.add_argument('--opinion_file', '-op', default='opinions.dic', help='Opinion vocabulary output filename')
   parser.add_argument('--aspect_opinions_file', '-ao', default='aspect_opinion.json', help='Aspect-opinion output filename')
-  parser.add_argument('--model_prefix', '-m', default='model', help='Model output prefix filename')
+  parser.add_argument('--model_file', '-m', default='model', help='Model output filename')
   parser.add_argument('--gpu', '-g', type=int, default=-1, help='GPU ID (negative value indicates CPU)')
   parser.add_argument('--unit', '-u', type=int, default=300, help='Number of units')
   parser.add_argument('--batchsize', '-b', type=int, default=100, help='Number of examples in each mini-batch')
@@ -118,7 +103,6 @@ def parse_arguments():
   parser.add_argument('--resume', '-r', default='', help='Resume the training from snapshot')
   parser.add_argument('--debug', action='store_true', help='Use tiny datasets for quick run')
   parser.add_argument('--context', '-c', default='sc2v', choices=['c2v', 'sc2v', 'c2vs', 'rsc2v', 'sc2vs', 'sec2v', 'sec2va'])
-  parser.add_argument('--deep', '-deep', default=True, help='Use deep NN architecture')
   parser.add_argument('--random_seed', '-rs', type=int, default=1034, help='Random seed value')
   args = parser.parse_args()
   print('GPU:', args.gpu)
@@ -126,7 +110,6 @@ def parse_arguments():
   print('# Minibatch-size:', args.batchsize)
   print('# epoch:', args.epoch)
   print('Seed value:', args.random_seed)
-  print('Deep:', args.deep)
   print('Dropout:', args.dropout)
   print('Trimfreq:', args.trimfreq)
   print('NS power:', args.ns_power)
@@ -143,6 +126,7 @@ def main():
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
   set_random_seed(args.random_seed, (args.gpu,))
+  export_params(args)
   data_loader = DataLoader(args.indir, args.trimfreq, args.gpu)
   dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
   dump_vocab(os.path.join(args.out, args.aspect_file), data_loader.aspect2index)
@@ -166,10 +150,8 @@ def main():
   trainer.extend(extensions.LogReport())
   trainer.extend(extensions.PrintReport(['epoch', 'main/loss', 'validation/main/loss', 'elapsed_time']))
   trainer.extend(extensions.ProgressBar())
-  trainer.extend(extensions.snapshot_object(model, args.model_prefix + '_epoch_{.updater.epoch}'))
+  trainer.extend(extensions.snapshot_object(model, args.model_file), trigger=triggers.MinValueTrigger('validation/main/loss'))
   trainer.run()
-
-  export_params(args)
 
 if __name__ == '__main__':
   main()

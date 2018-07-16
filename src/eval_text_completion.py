@@ -35,7 +35,7 @@ def predict_top_k(x, target_words, w, index2word, model, top_k=10):
   return words, sim_scores, rank
 
 def get_results(rankings, recall_at=[1,3,5,10]):
-  results = {'mrr': None, 'recalls': None}
+  results = {'recalls': None, 'mrr': None}
   recalls = [metrics.recall_at_k(rankings, k) for k in recall_at]
   results['mrr'] = metrics.mean_reciprocal_rank(rankings)
   results['recalls'] = dict(zip(recall_at, recalls))

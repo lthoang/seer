@@ -6,7 +6,7 @@ from nltk.tokenize import word_tokenize
 from nltk.stem.porter import PorterStemmer
 from math import exp
 from util import readline, readline_gzip, save_dict, load_dict, save_count, parse_sentence, dump_json
-from efm_output_parser import EfmOuputParser
+from efm_output_parser import EfmOutputParser
 import argparse
 from tqdm import tqdm
 import re
@@ -148,15 +148,12 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
       user_id, item_id, overall_rating = parse_review_id(k)
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
+        aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
         try:
-          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict['_'.join(aspect.split())]]
+          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
         except:
-          try:
-            print(stemmer.stem(aspect))
-            score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[stemmer.stem(aspect)]]
-          except:
-            print(sys.exc_info())
-            score = None
+          print(sys.exc_info())
+          score = None
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
@@ -166,15 +163,12 @@ def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, fil
       user_id, item_id, overall_rating = parse_review_id(k)
       record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
       for aspect, opinions in v.items():
+        aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
         try:
-          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict['_'.join(aspect.split())]]
+          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
         except:
-          try:
-            print(stemmer.stem(aspect))
-            score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[stemmer.stem(aspect)]]
-          except:
-            print(sys.exc_info())
-            score = None
+          print(sys.exc_info())
+          score = None
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
@@ -189,8 +183,8 @@ def export_count(path, output_dir):
     words = []
     for row in tqdm(reader, desc='Getting words'):
       words += row['sentence'].split()
-      aspects += [row['aspect']]
-      opinions += [row['opinion']]
+      if row['aspect']: aspects += [row['aspect']]
+      if row['opinion']: opinions += [row['opinion']]
     save_count(words, os.path.join(output_dir, WORD_COUNTS_FILENAME))
     save_count(aspects, os.path.join(output_dir, ASPECT_COUNTS_FILENAME))
     save_count(opinions, os.path.join(output_dir, OPINION_COUNTS_FILENAME))
@@ -249,7 +243,7 @@ def main():
     mp.Process(target=export_arff, args=(efm_data, user2index, item2index, args.out)).start()
     mp.Process(target=export_arff, args=({}, user2index, item2index, args.out, 'efm.test.arff')).start()
   elif args.task == 'tc':
-    efm_parser = EfmOuputParser(args.efm_dir)
+    efm_parser = EfmOutputParser(args.efm_dir)
     test_pos_profile = json_load(os.path.join(args.out, 'test_pos_profile.json'))
     test_neg_profile = json_load(os.path.join(args.out, 'test_neg_profile.json'))
     export_csv(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)

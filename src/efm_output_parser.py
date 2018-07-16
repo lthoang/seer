@@ -4,7 +4,7 @@ import json
 import argparse
 import numpy as np
 
-class EfmOuputParser():
+class EfmOutputParser():
   def __init__(self, path='./data/efm_exported_result'):
     self.user_dict = self.load_dict(os.path.join(path, 'userDict'))
     self.item_dict = self.load_dict(os.path.join(path, 'itemDict'))
