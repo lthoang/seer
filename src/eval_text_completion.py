@@ -88,7 +88,7 @@ def test(path, model_reader, top_k, gpu, strategy):
           w_opion2index = aspect2eval[aspect]['w_opinion2index']
           index2candidate = aspect2eval[aspect]['index2candidate']
 
-      if model_reader.params['model_type'] in ['c2v', 'rsc2v']:
+      if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
