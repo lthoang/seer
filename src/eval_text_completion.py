@@ -19,8 +19,7 @@ def predict_top_k(x, target_words, w, index2word, model, top_k=10):
   words = []
   sim_scores = []
   context_v = model.get_context_vector(x)
-  context_v = context_v / math.sqrt((context_v * context_v).sum())
-  similarity = (w.dot(context_v) + 1.0) / 2 # Cosine similarity can be negative, mapping similarity to [0,1]
+  similarity = w.dot(context_v)
 
   count = 0
   for i in (-similarity).argsort():
@@ -93,7 +92,7 @@ def test(path, model_reader, top_k, gpu, strategy):
       elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
-        aspect_v = to_one_hot(aspect_id, len(aspect2index), score)
+        aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       else:
         raise Exception('Unimplement exception')

@@ -8,7 +8,7 @@ from chainer.backends import cuda
 import numpy as np
 from nltk.tokenize import word_tokenize
 from model_reader import ModelReader
-from eval_text_completion import c2v_predict_top_k, sc2v_predict_top_k
+from eval_text_completion import predict_top_k
 from util import to_one_hot
 from defs import Toks
 
@@ -44,9 +44,9 @@ def parse_line(line):
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
-  parser.add_argument('--gpu', '-g', default=-1, type=int, help='GPU device ID')
-  parser.add_argument('--model', '-m', default='result/model.params', help='Model info filename')
-  parser.add_argument('--top_k', '-k', default=5)
+  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
+  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
+  parser.add_argument('-k', '--top_k', default=5)
   args = parser.parse_args()
   print('')
   return args
@@ -58,6 +58,8 @@ def main():
     cuda.get_device(args.gpu).use()
   xp = cuda.cupy if args.gpu >= 0 else np
 
+  top_k = args.top_k
+
   model_reader = ModelReader(args.model, args.gpu)
   w = model_reader.w
   word2index = model_reader.word2index
@@ -65,7 +67,6 @@ def main():
   aspect2index = model_reader.aspect2index
   opinion2index = model_reader.opinion2index
   model = model_reader.model
-
   candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
   w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
   index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
@@ -76,13 +77,14 @@ def main():
       sentence, sentence_len, score, opinion_pos, opinion, aspect_pos, aspect = parse_line(line)
       if opinion == None or aspect == None:
         raise ParseException("Can't find opinion or aspect in the sentence")
+      target_words = [opinion]
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
-      if model_reader.params['model_type'] in ['c2v']:
-        words, sim_scores, rank = c2v_predict_top_k(sentence_v, opinion_pos, opinion, w_opion2index, index2candidate, model, args.top_k)
-      elif model_reader.params['model_type'] in ['sc2v', 'sc2vs', 'sec2v', 'sec2va']:
+      if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
+        words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
+      elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[aspect] if aspect in aspect2index else aspect2index['<UNK>']
-        aspect_v = to_one_hot(aspect_id, len(aspect2index), score)
-        words, sim_scores, rank = sc2v_predict_top_k(sentence_v, aspect_v, opinion_pos, opinion, w_opion2index, index2candidate, model, args.top_k)
+        aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
+        words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       print(words)
     except EOFError: break
     except ParseException as e:
