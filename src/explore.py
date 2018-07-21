@@ -81,7 +81,7 @@ def main():
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
       if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
-      elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
+      elif model_reader.params['model_type'] in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[aspect] if aspect in aspect2index else aspect2index['<UNK>']
         aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)

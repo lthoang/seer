@@ -47,6 +47,7 @@ def test(path, model_reader, top_k, gpu, strategy):
   aspect2index = model_reader.aspect2index
   opinion2index = model_reader.opinion2index
   model = model_reader.model
+  rating_as_sentiment = True if model_reader.params['model_type'] == 'osc2v' else False
 
   xp = cuda.cupy if gpu >= 0 else np
   candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
@@ -89,9 +90,12 @@ def test(path, model_reader, top_k, gpu, strategy):
 
       if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
-      elif model_reader.params['model_type'] in ['sc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
+      elif model_reader.params['model_type'] in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
-        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        if rating_as_sentiment:
+          score = float(row['overall'])
+        else:
+          score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       else:

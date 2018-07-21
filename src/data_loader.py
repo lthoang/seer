@@ -10,11 +10,11 @@ from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COU
 
 class DataLoader():
   sent_counts_filename = SENT_COUNTS_FILENAME
-  def __init__(self, path, trimfreq=0, gpu=-1):
+  def __init__(self, path, trimfreq=0, rating_as_sentiment=False):
     self.path = path
     self.trimfreq = trimfreq
     self.trimmed_word2count, self.word2index, self.index2word, self.aspect2index, self.opinion2index = self.read_and_trim_vocab(path, trimfreq)
-    self.gpu = gpu
+    self.rating_as_sentiment = rating_as_sentiment
     self.train_file = os.path.join(self.path, TRAIN_FILENAME)
     self.test_file = os.path.join(self.path, TEST_FILENAME)
     self.total_words = sum(self.trimmed_word2count.values())
@@ -61,7 +61,10 @@ class DataLoader():
           else:
             ind = self.word2index['<UNK>']
           sent_inds.append(ind)
-        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        if self.rating_as_sentiment:
+          score = float(row['overall'])
+        else:
+          score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
         aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
         aspect_v = to_one_hot(aspect_index, len(self.aspect2index), score)
         data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
