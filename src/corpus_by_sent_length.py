@@ -9,6 +9,7 @@ import csv
 from tqdm import tqdm
 from collections import Counter
 from defs import SENT_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TOTAL_COUNTS_FILENAME, DATA_FIELD_NAMES
+from util import save_count
 
 def get_file(sub_files, corpus_dir, num_file_name):
   if num_file_name not in sub_files:
@@ -31,8 +32,6 @@ def main():
   max_sent_len = args.max_length
   print('Using max sentence length: ', max_sent_len)
   corpus_dir = corpus_file_path[:corpus_file_path.rfind('/') + 1]
-  sent_counts_file = open(os.path.join(corpus_dir, SENT_COUNTS_FILENAME), 'w')
-  totals_file = open(os.path.join(corpus_dir, TOTAL_COUNTS_FILENAME), 'w')
 
   sub_files = {}
   sent_counts = Counter()
@@ -49,17 +48,18 @@ def main():
         sub_file = get_file(sub_files, corpus_dir, num_filename)
         sub_file.writerow(row)
         sent_counts[num_filename] += 1
+        for word in words:
+          word_counts[word] += 1
 
   for sub_file in sub_files.values():
     sub_file.close()
 
-  for num_filename, count in sent_counts.most_common():
-    sent_counts_file.write('{}\t{}\n'.format(num_filename, count))
+  save_count(sent_counts, os.path.join(corpus_dir, SENT_COUNTS_FILENAME))
+  save_count(word_counts, os.path.join(corpus_dir, WORD_COUNTS_FILENAME))
+  with open(os.path.join(corpus_dir, TOTAL_COUNTS_FILENAME), 'w') as totals_file:
+    totals_file.write('total sentences read: {}'.format(sum(sent_counts.values())))
+    totals_file.write('total words read: {}\n'.format(sum(word_counts.values())))
 
-  totals_file.write('total sentences read: {}'.format(sum(sent_counts.values())))
-
-  sent_counts_file.close()
-  totals_file.close()
   print('Done')
 
 if __name__ == '__main__':
