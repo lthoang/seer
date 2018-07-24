@@ -139,6 +139,10 @@ def main():
     dump_json(full_results, os.path.join(args.out, FULL_TEST_RESULTS_FILENAME))
   results = get_results(rankings, recall_at)
   results = flatten_json(results)
+
+  print('Model:', args.model)
+  print('Test file:', args.input)
+  print('Evaluation strategy:', args.strategy)
   print(results)
   dict_to_csv(results, os.path.join(args.out, RESULT_FILENAME))
 
