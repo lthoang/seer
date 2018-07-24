@@ -104,7 +104,10 @@ class DataLoader():
         else:
           ind = word2index['<UNK>']
         sent_inds.append(ind)
-      score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+      if self.rating_as_sentiment:
+        score = float(row['overall'])
+      else:
+        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
       aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
       aspect_v = to_one_hot(aspect_index, len(self.aspect2index), score)
       batch['sentences'].append(sent_inds)
