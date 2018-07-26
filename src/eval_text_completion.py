@@ -113,7 +113,7 @@ def parse_arguments():
   parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
   parser.add_argument('-o', '--out', default='result', help='Output result directory')
-  parser.add_argument('-k', '--top_k', default=100)
+  parser.add_argument('-k', '--top_k', default=100, type=int)
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
   parser.add_argument('--debug', action='store_true', help='Export full result for investigation')

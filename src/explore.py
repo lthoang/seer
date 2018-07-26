@@ -46,7 +46,7 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
-  parser.add_argument('-k', '--top_k', default=5)
+  parser.add_argument('-k', '--top_k', type=int, default=5)
   args = parser.parse_args()
   print('')
   return args
