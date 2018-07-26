@@ -11,6 +11,7 @@ def parse_arguments():
   parser.add_argument('-i', '--input', default='data/raw/merged.json.gz', help='Input file')
   parser.add_argument('-o', '--out', default='dist', help='Ouput directory')
   parser.add_argument('-n', '--number_of_items', type=int, default=-1, help='Number of items to split data')
+  parser.add_argument('-p', '--filename_prefix', type=str, default='data', help='Output sentires file prefix')
   parser.add_argument('-rt', '--ratio_train', type=float, default=.8, help='Training set ratio')
   parser.add_argument('-rv', '--ratio_validation', type=float, default=.1, help='Validation set ratio')
   parser.add_argument('-mr', '--min_reviews', type=int, default=0, help='Minimum number of reviews')
@@ -57,13 +58,13 @@ def export_splitted_file(args, output_dir, item_reviews_files):
   test.to_csv(os.path.join(output_dir, SPLITTED_TEST_FILE), index=False)
   print('Done exporting data to files')
 
-def export_sentires_data(output_dir, item_reviews_files):
+def export_sentires_data(args, output_dir, item_reviews_files):
   sentires_path = os.path.join(output_dir, SENTIRES_DIR)
   if not os.path.exists(sentires_path):
     os.makedirs(sentires_path)
-  raw_file = open(os.path.join(sentires_path, 'data.raw'), 'w')
-  product_file = open(os.path.join(sentires_path, 'data.product'), 'w')
-  product_file_review_level = open(os.path.join(sentires_path, 'data.review.product'), 'w')
+  raw_file = open(os.path.join(sentires_path, '{}.raw'.format(args.filename_prefix)), 'w')
+  product_file = open(os.path.join(sentires_path, '{}.product'.format(args.filename_prefix)), 'w')
+  product_file_review_level = open(os.path.join(sentires_path, '{}.review.product'.format(args.filename_prefix)), 'w')
   for item_id, reviews_file in item_reviews_files:
     item_reviews = pd.read_csv(reviews_file)
     product_file.write("{}\t{}\t{}\n".format(item_id, len(item_reviews), "http://dummy.url"))
@@ -105,7 +106,7 @@ def main():
   export_splitted_file(args, output_dir, item_reviews_files[:number_of_items])
   print('Done exporting splitted data')
   print('Exporting sentires data')
-  export_sentires_data(output_dir, item_reviews_files[:number_of_items])
+  export_sentires_data(args, output_dir, item_reviews_files[:number_of_items])
   print('Done exporting sentires data')
   print('Done')
 
