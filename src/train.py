@@ -59,7 +59,7 @@ def get_dataset_iterator(args, data_loader):
   elif args.context in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
     train_iter = SentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = SentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
-  return train_iter, val_iter, test_iter
+  return train_iter, val_iter
 
 def get_context_model(args, data_loader):
   n_vocab = max(data_loader.word2index.values()) + 1
@@ -138,7 +138,7 @@ def main():
   dump_vocab(os.path.join(args.out, args.opinion_file), data_loader.opinion2index)
   dump_json(data_loader.get_aspect_opinions(), os.path.join(args.out, args.aspect_opinions_file))
 
-  train_iter, val_iter, _ = get_dataset_iterator(args, data_loader)
+  train_iter, val_iter = get_dataset_iterator(args, data_loader)
 
   model = get_context_model(args, data_loader)
 
