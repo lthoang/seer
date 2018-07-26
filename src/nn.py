@@ -16,7 +16,7 @@ class Context2Vec(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -115,7 +115,7 @@ class Context2VecSingleEmbedding(chainer.Chain):
     super(Context2VecSingleEmbedding, self).__init__()
     with self.init_scope():
       self.embed = L.EmbedID(n_vocab, n_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -212,11 +212,11 @@ class AspectSentiContext2Vec(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(AspectSentiContext2Vec, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
       self.l2 = L.Linear(hidden_units, n_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -329,9 +329,9 @@ class Context2VecAspectSenti(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(Context2VecAspectSenti, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
-      self.loss_func=loss_func
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units + n_aspect, 2 * hidden_units)
@@ -435,11 +435,11 @@ class RandomSentiContext2Vec(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(RandomSentiContext2Vec, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
       self.l2 = L.Linear(hidden_units, n_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -556,11 +556,11 @@ class AspectSentiContext2VecSeq(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(AspectSentiContext2VecSeq, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
       self.l2 = L.Linear(hidden_units, hidden_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units + hidden_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units + hidden_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -675,11 +675,11 @@ class AspectSentiConcatEmbeddingContext2Vec(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(AspectSentiConcatEmbeddingContext2Vec, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
       self.l2 = L.Linear(hidden_units, n_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(2 * n_units, hidden_units)
       self.r2l_1 = L.LSTM(2 * n_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
@@ -792,11 +792,11 @@ class AspectSentiConcatEmbeddingContext2VecAspectAttention(chainer.Chain):
   def __init__(self, gpu, n_vocab, n_aspect, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
     super(AspectSentiConcatEmbeddingContext2VecAspectAttention, self).__init__()
     with self.init_scope():
-      self.l2r_embed=L.EmbedID(n_vocab, n_units)
-      self.r2l_embed=L.EmbedID(n_vocab, n_units)
+      self.l2r_embed = L.EmbedID(n_vocab, n_units)
+      self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
       self.l2 = L.Linear(hidden_units, out_units)
-      self.loss_func=loss_func
+      self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units + out_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units + out_units, hidden_units)
       self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
