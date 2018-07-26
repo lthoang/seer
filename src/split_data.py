@@ -68,7 +68,7 @@ def export_sentires_data(output_dir, item_reviews_files):
     item_reviews = pd.read_csv(reviews_file)
     product_file.write("{}\t{}\t{}\n".format(item_id, len(item_reviews), "http://dummy.url"))
     for i, r in item_reviews.iterrows():
-      product_file_review_level.write("{}\t{}\t{}\n".format("-".join([r['reviewerID'], r['asin'], str(r['overall'])]), 1, "http://dummy.url"))
+      product_file_review_level.write("{}\t{}\t{}\n".format("-".join([str(r['reviewerID']), str(r['asin']), str(r['overall'])]), 1, "http://dummy.url"))
       product_file_review_level.write("\t<DOC>\n\t{}\n\t{}\n\t</DOC>\n".format(r['summary'], r['reviewText']))
       product_file.write("\t<DOC>\n\t{}\n\t{}\n\t</DOC>\n".format(r['summary'], r['reviewText']))
       raw_file.write("<DOC>\n{}\n{}\n</DOC>\n".format(r['summary'], r['reviewText']))
