@@ -34,8 +34,8 @@ def main():
   corpus_dir = corpus_file_path[:corpus_file_path.rfind('/') + 1]
 
   sub_files = {}
-  sent_counts = Counter()
-  word_counts = Counter()
+  all_sents = []
+  all_words = []
 
   with open(corpus_file_path, 'r') as f:
     reader = csv.DictReader(f)
@@ -47,18 +47,18 @@ def main():
         num_filename = 'sent.{}'.format(wordnum)
         sub_file = get_file(sub_files, corpus_dir, num_filename)
         sub_file.writerow(row)
-        sent_counts[num_filename] += 1
-        for word in words:
-          word_counts[word] += 1
+        all_sents += [num_filename]
+        all_words += words
 
   for sub_file in sub_files.values():
     sub_file.close()
 
-  save_count(sent_counts, os.path.join(corpus_dir, SENT_COUNTS_FILENAME))
-  save_count(word_counts, os.path.join(corpus_dir, WORD_COUNTS_FILENAME))
+  save_count(all_sents, os.path.join(corpus_dir, SENT_COUNTS_FILENAME))
+  save_count(all_words, os.path.join(corpus_dir, WORD_COUNTS_FILENAME))
+
   with open(os.path.join(corpus_dir, TOTAL_COUNTS_FILENAME), 'w') as totals_file:
-    totals_file.write('total sentences read: {}'.format(sum(sent_counts.values())))
-    totals_file.write('total words read: {}\n'.format(sum(word_counts.values())))
+    totals_file.write('total sentences read: {}\n'.format(len(all_sents)))
+    totals_file.write('total words read: {}\n'.format(len(all_words)))
 
   print('Done')
 
