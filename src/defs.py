@@ -6,6 +6,7 @@ class Toks():
 NEGATIVE_SAMPLING_NUM = 10
 IN_TO_OUT_UNITS_RATIO = 2
 TRAIN_FILENAME = 'train.csv'
+VALIDATION_FILENAME = 'validation.csv'
 TEST_FILENAME = 'test.csv'
 USER_DICT_FILENAME = 'user.dic'
 ITEM_DICT_FILENAME = 'item.dic'

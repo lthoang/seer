@@ -6,7 +6,7 @@ from tqdm import tqdm
 from chainer import cuda
 import collections
 from util import readline_gzip, readline, load_count, unique, to_dict, to_one_hot
-from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, TEST_FILENAME, SENT_COUNTS_FILENAME
+from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, VALIDATION_FILENAME, TEST_FILENAME, SENT_COUNTS_FILENAME
 
 class DataLoader():
   sent_counts_filename = SENT_COUNTS_FILENAME
@@ -16,6 +16,7 @@ class DataLoader():
     self.trimmed_word2count, self.word2index, self.index2word, self.aspect2index, self.opinion2index = self.read_and_trim_vocab(path, trimfreq)
     self.rating_as_sentiment = rating_as_sentiment
     self.train_file = os.path.join(self.path, TRAIN_FILENAME)
+    self.validation_file = os.path.join(self.path, VALIDATION_FILENAME)
     self.test_file = os.path.join(self.path, TEST_FILENAME)
     self.total_words = sum(self.trimmed_word2count.values())
     self.fds = []
@@ -132,6 +133,9 @@ class DataLoader():
 
   def get_train_data(self):
     return self.get_data_group_by_sentence_len(self.train_file)
+
+  def get_validation_data(self):
+    return self.get_data_group_by_sentence_len(self.validation_file)
 
   def get_test_data(self):
     return self.get_data_group_by_sentence_len(self.test_file)
