@@ -9,10 +9,21 @@ from util import readline, readline_gzip, save_dict, load_dict, save_count, pars
 from efm_output_parser import EfmOutputParser
 import argparse
 from tqdm import tqdm
+import pandas as pd
 import re
 import json
 import csv
-from defs import EFM_ARFF_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TEST_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME, DATA_FIELD_NAMES
+from defs import EFM_ARFF_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TEST_FILENAME, VALIDATION_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME, DATA_FIELD_NAMES, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
+
+def parse_args():
+  parser = argparse.ArgumentParser()
+  parser.add_argument('-t', '--task', type=str, default='dic', choices=['dic', 'efm', 'tc'])
+  parser.add_argument('-i', '--indir', type=str, default='data/raw/merged')
+  parser.add_argument('-o', '--out', type=str, default='dist/', help='Ouput directory')
+  parser.add_argument('-pos', '--pos_profile_file', type=str, default='data/sentires/profile/example.pos.profile')
+  parser.add_argument('-neg', '--neg_profile_file', type=str, default='data/sentires/profile/example.neg.profile')
+  parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_exported_result')
+  return parser.parse_args()
 
 def profile_parser(path, review_ids):
   results = {}
@@ -54,12 +65,9 @@ def profile_parser(path, review_ids):
       results[cur_product][cur_feature]['opinions'][cur_opinion]['sentences'].append({'opinion_pos': opinion_pos, 'opinion': opinion, 'aspect_pos': aspect_pos, 'aspect': aspect, 'sentence': sentence, 'sentence_len': sentence_len, 'count': sentence_count})
   return results
 
-def get_review_ids(path, ids):
-  xreadline = readline_gzip if os.path.splitext(path)[1] == '.gz' else readline
-  for line in tqdm(xreadline(path), desc='Get review ids from file: {}'.format(path)):
-    record = json.loads(line)
-    ids.append('-'.join([record['reviewerID'], record['asin'], str(record['overall'])]))
-  return ids
+def get_review_ids(df):
+  df['reviewID'] = df['reviewerID'].map(str) + '-' + df['asin'].map(str) + '-' + df['overall'].map(str)
+  return set(df['reviewID'])
 
 def parse_review_id(review_id):
   tokens = review_id.split('-')
@@ -87,10 +95,12 @@ HEADER_ARFF_EFM = "\
 @ATTRIBUTE feature-sentiment STRING\n\n\
 @DATA\n"
 
-def to_arff(pos_profile, neg_profile):
+def to_arff(pos_profile_path, neg_profile_path):
   '''
   Transform profile data into input data of EFM algorithm of 'librec' library
   '''
+  pos_profile = json_load(pos_profile_path)
+  neg_profile = json_load(neg_profile_path)
   data = {}
   pos_data = to_user_item_aspect_sentiment(pos_profile, 1)
   neg_data = to_user_item_aspect_sentiment(neg_profile, -1)
@@ -135,45 +145,44 @@ def to_user_item_aspect_sentiment(profile, sentiment=1):
     results[key] = item
   return results
 
-def export_csv(pos_profile, neg_profile, item2index, efm_parser, output_dir, filename='train.csv'):
+def get_text_completion_data(pos_profile_path, neg_profile_path, item2index, efm_parser):
+  pos_profile = json_load(pos_profile_path)
+  neg_profile = json_load(neg_profile_path)
   item_dict = efm_parser.item_dict
   aspect_dict = efm_parser.feature_dict
   estimated_Y = efm_parser.getEstimatedY()
   stemmer = PorterStemmer()
 
-  with open(os.path.join(output_dir, filename), 'w') as f:
-    writer = csv.DictWriter(f, fieldnames=DATA_FIELD_NAMES)
-    writer.writeheader()
-    for k, v in tqdm(pos_profile.items(), desc='Export sentences from pos profile to {}'.format(filename)):
-      user_id, item_id, overall_rating = parse_review_id(k)
-      record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
-      for aspect, opinions in v.items():
-        aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
-        try:
-          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
-        except:
-          print(sys.exc_info())
-          score = None
+  text_completion_df = pd.DataFrame(columns=DATA_FIELD_NAMES)
+  for k, v in tqdm(pos_profile.items(), desc='Extract data from pos profile'):
+    user_id, item_id, overall_rating = parse_review_id(k)
+    record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
+    for aspect, opinions in v.items():
+      aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
+      try:
+        score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
             record.update(item)
-            writer.writerow(record)
-    for k, v in tqdm(neg_profile.items(), desc='Export sentences from neg profile to {}'.format(filename)):
-      user_id, item_id, overall_rating = parse_review_id(k)
-      record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
-      for aspect, opinions in v.items():
-        aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
-        try:
-          score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
-        except:
-          print(sys.exc_info())
-          score = None
+            text_completion_df = text_completion_df.append(record, ignore_index=True)
+      except:
+        print(sys.exc_info())
+  for k, v in tqdm(neg_profile.items(), desc='Extract data from neg profile'):
+    user_id, item_id, overall_rating = parse_review_id(k)
+    record = {'reviewerID': user_id, 'asin': item_id, 'overall': overall_rating}
+    for aspect, opinions in v.items():
+      aspect = '_'.join(aspect.split()) if '_'.join(aspect.split()) in aspect_dict else stemmer.stem(aspect)
+      try:
+        score = estimated_Y[item_dict[str(item2index[item_id])]][aspect_dict[aspect]]
         record['score'] = score
         for opinion, sentences in opinions['opinions'].items():
           for item in sentences['sentences']:
             record.update(item)
-            writer.writerow(record)
+            text_completion_df = text_completion_df.append(record, ignore_index=True)
+      except:
+        print(sys.exc_info())
+  return text_completion_df
 
 def export_count(path, output_dir):
   with open(path, 'r') as f:
@@ -193,61 +202,59 @@ def dump_json_profile(profile_filename, output_path, review_ids):
   profile = profile_parser(profile_filename, review_ids)
   dump_json(profile, output_path)
 
-def parse_args():
-  parser = argparse.ArgumentParser()
-  parser.add_argument('-t', '--task', type=str, default='dic', choices=['dic', 'efm', 'tc'])
-  parser.add_argument('-d', '--data', type=str, default='data/raw/train.json.gz')
-  parser.add_argument('-td', '--test_data', type=str, default='data/raw/test.json.gz')
-  parser.add_argument('-pos', '--pos_profile_file', type=str, default='data/sentires/profile/example.pos.profile')
-  parser.add_argument('-neg', '--neg_profile_file', type=str, default='data/sentires/profile/example.neg.profile')
-  parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_exported_result')
-  parser.add_argument('-o', '--out', type=str, default='dist/', help='Ouput directory')
-  return parser.parse_args()
-
 def main():
   args = parse_args()
 
   if not os.path.exists(args.out):
     os.makedirs(args.out)
 
-  review_ids = get_review_ids(args.data, [])
+  input_dir = args.indir
+  train_df = pd.read_csv(os.path.join(input_dir, SPLITTED_TRAIN_FILE))
+  user_ids = list(train_df['reviewerID'])
+  item_ids = list(train_df['asin'])
+
+  val_df = pd.read_csv(os.path.join(input_dir, SPLITTED_VALIDATION_FILE))
+  val_df = val_df[(val_df['reviewerID'].isin(user_ids) & val_df['asin'].isin(item_ids))]
+  test_df = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
+  test_df = test_df[(test_df['reviewerID'].isin(user_ids) & test_df['asin'].isin(item_ids))]
+
+  train_review_ids = get_review_ids(train_df)
+  val_review_ids = get_review_ids(val_df)
+  test_review_ids = get_review_ids(test_df)
+
+  train_pos_profile_path = os.path.join(args.out, 'train_pos_profile.json')
+  train_neg_profile_path = os.path.join(args.out, 'train_neg_profile.json')
+  val_pos_profile_path = os.path.join(args.out, 'val_pos_profile.json')
+  val_neg_profile_path = os.path.join(args.out, 'val_neg_profile.json')
+  test_pos_profile_path = os.path.join(args.out, 'test_pos_profile.json')
+  test_neg_profile_path = os.path.join(args.out, 'test_neg_profile.json')
   if args.task == 'dic':
-    user_ids, item_ids = parse_ids(review_ids)
     save_dict(user_ids, os.path.join(args.out, USER_DICT_FILENAME))
     save_dict(item_ids, os.path.join(args.out, ITEM_DICT_FILENAME))
+    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, train_pos_profile_path, train_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, train_neg_profile_path, train_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, val_pos_profile_path, val_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, val_neg_profile_path, val_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, test_pos_profile_path, test_review_ids)).start()
+    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, test_neg_profile_path, test_review_ids)).start()
+    return
 
   # load dic
   item2index = load_dict(os.path.join(args.out, ITEM_DICT_FILENAME))
   user2index = load_dict(os.path.join(args.out, USER_DICT_FILENAME))
 
-  test_reviews_ids = get_review_ids(args.test_data, [])
-  filtered_test_review_ids = []
-  for review_id in tqdm(test_reviews_ids, ascii=True, desc='Filter review ids'):
-    u_id, i_id, _ = parse_review_id(review_id)
-    if u_id in user2index.keys() and i_id in item2index.keys():
-      filtered_test_review_ids.append(review_id)
-
-  if args.task == 'dic':
-    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, os.path.join(args.out, 'pos_profile.json'), review_ids)).start()
-    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, os.path.join(args.out, 'neg_profile.json'), review_ids)).start()
-    mp.Process(target=dump_json_profile, args=(args.pos_profile_file, os.path.join(args.out, 'test_pos_profile.json'), filtered_test_review_ids)).start()
-    mp.Process(target=dump_json_profile, args=(args.neg_profile_file, os.path.join(args.out, 'test_neg_profile.json'), filtered_test_review_ids)).start()
-    return
-
-  # load profile from json
-  pos_profile = json_load(os.path.join(args.out, 'pos_profile.json'))
-  neg_profile = json_load(os.path.join(args.out, 'neg_profile.json'))
-
   if args.task == 'efm':
-    efm_data = to_arff(pos_profile, neg_profile)
+    efm_data = to_arff(train_pos_profile_path, train_neg_profile_path)
     mp.Process(target=export_arff, args=(efm_data, user2index, item2index, args.out)).start()
     mp.Process(target=export_arff, args=({}, user2index, item2index, args.out, 'efm.test.arff')).start()
   elif args.task == 'tc':
     efm_parser = EfmOutputParser(args.efm_dir)
-    test_pos_profile = json_load(os.path.join(args.out, 'test_pos_profile.json'))
-    test_neg_profile = json_load(os.path.join(args.out, 'test_neg_profile.json'))
-    export_csv(pos_profile, neg_profile, item2index, efm_parser, args.out, TRAIN_FILENAME)
-    export_csv(test_pos_profile, test_neg_profile, item2index, efm_parser, args.out, TEST_FILENAME)
+    train = get_text_completion_data(train_pos_profile_path, train_neg_profile_path, item2index, efm_parser)
+    train.to_csv(os.path.join(args.out, TRAIN_FILENAME), index=False)
+    validation = get_text_completion_data(val_pos_profile_path, val_neg_profile_path, item2index, efm_parser)
+    validation.to_csv(os.path.join(args.out, VALIDATION_FILENAME), index=False)
+    test = get_text_completion_data(test_pos_profile_path, test_neg_profile_path, item2index, efm_parser)
+    test.to_csv(os.path.join(args.out, TEST_FILENAME), index=False)
     export_count(os.path.join(args.out, TRAIN_FILENAME), args.out)
 
 if __name__ == '__main__':

@@ -1,3 +1,5 @@
+import os
+
 class Toks():   
   UNK = 0
   BOS = 1 #beginning of sentence
@@ -8,6 +10,13 @@ IN_TO_OUT_UNITS_RATIO = 2
 TRAIN_FILENAME = 'train.csv'
 VALIDATION_FILENAME = 'validation.csv'
 TEST_FILENAME = 'test.csv'
+SENTIRES_DIR = 'sentires'
+SPLITTED_DIR = 'splited'
+GROUPED_DIR = 'grouped_by_item'
+FILTERED_FILE = 'filtered.csv'
+SPLITTED_TRAIN_FILE = os.path.join(SPLITTED_DIR, TRAIN_FILENAME)
+SPLITTED_VALIDATION_FILE = os.path.join(SPLITTED_DIR, VALIDATION_FILENAME)
+SPLITTED_TEST_FILE = os.path.join(SPLITTED_DIR, TEST_FILENAME)
 USER_DICT_FILENAME = 'user.dic'
 ITEM_DICT_FILENAME = 'item.dic'
 EFM_ARFF_FILENAME = 'efm.arff'
