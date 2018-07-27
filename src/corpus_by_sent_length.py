@@ -8,7 +8,7 @@ import re
 import csv
 from tqdm import tqdm
 from collections import Counter
-from defs import SENT_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TOTAL_COUNTS_FILENAME, DATA_FIELD_NAMES
+from defs import SENT_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TOTAL_COUNTS_FILENAME, DATA_FIELD_NAMES, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME
 from util import save_count
 
 def get_file(sub_files, corpus_dir, num_file_name):
@@ -36,6 +36,8 @@ def main():
   sub_files = {}
   all_sents = []
   all_words = []
+  all_aspects = []
+  all_opinions = []
 
   with open(corpus_file_path, 'r') as f:
     reader = csv.DictReader(f)
@@ -49,16 +51,22 @@ def main():
         sub_file.writerow(row)
         all_sents += [num_filename]
         all_words += words
+        if row['aspect']: all_aspects += [row['aspect']]
+        if row['opinion']: all_opinions += [row['opinion']]
 
   for sub_file in sub_files.values():
     sub_file.close()
 
   save_count(all_sents, os.path.join(corpus_dir, SENT_COUNTS_FILENAME))
   save_count(all_words, os.path.join(corpus_dir, WORD_COUNTS_FILENAME))
+  save_count(all_aspects, os.path.join(corpus_dir, ASPECT_COUNTS_FILENAME))
+  save_count(all_opinions, os.path.join(corpus_dir, OPINION_COUNTS_FILENAME))
 
   with open(os.path.join(corpus_dir, TOTAL_COUNTS_FILENAME), 'w') as totals_file:
     totals_file.write('total sentences read: {}\n'.format(len(all_sents)))
     totals_file.write('total words read: {}\n'.format(len(all_words)))
+    totals_file.write('total opinions read: {}\n'.format(len(all_opinions)))
+    totals_file.write('total aspects read: {}\n'.format(len(all_aspects)))
 
   print('Done')
 

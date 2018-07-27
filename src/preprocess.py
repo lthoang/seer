@@ -13,7 +13,7 @@ import pandas as pd
 import re
 import json
 import csv
-from defs import EFM_ARFF_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, WORD_COUNTS_FILENAME, TEST_FILENAME, VALIDATION_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME, DATA_FIELD_NAMES, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
+from defs import EFM_ARFF_FILENAME, TEST_FILENAME, VALIDATION_FILENAME, TRAIN_FILENAME, USER_DICT_FILENAME, ITEM_DICT_FILENAME, DATA_FIELD_NAMES, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
 
 def parse_args():
   parser = argparse.ArgumentParser()
@@ -145,7 +145,7 @@ def to_user_item_aspect_sentiment(profile, sentiment=1):
     results[key] = item
   return results
 
-def get_text_completion_data(pos_profile_path, neg_profile_path, item2index, efm_parser):
+def export_text_completion_data(pos_profile_path, neg_profile_path, item2index, efm_parser, out_path):
   pos_profile = json_load(pos_profile_path)
   neg_profile = json_load(neg_profile_path)
   item_dict = efm_parser.item_dict
@@ -182,21 +182,8 @@ def get_text_completion_data(pos_profile_path, neg_profile_path, item2index, efm
             text_completion_df = text_completion_df.append(record, ignore_index=True)
       except:
         print(sys.exc_info())
-  return text_completion_df
-
-def export_count(path, output_dir):
-  with open(path, 'r') as f:
-    reader = csv.DictReader(f)
-    aspects = []
-    opinions = []
-    words = []
-    for row in tqdm(reader, desc='Getting words'):
-      words += row['sentence'].split()
-      if row['aspect']: aspects += [row['aspect']]
-      if row['opinion']: opinions += [row['opinion']]
-    save_count(words, os.path.join(output_dir, WORD_COUNTS_FILENAME))
-    save_count(aspects, os.path.join(output_dir, ASPECT_COUNTS_FILENAME))
-    save_count(opinions, os.path.join(output_dir, OPINION_COUNTS_FILENAME))
+  text_completion_df.to_csv(out_path, index=False)
+  print('Done export sentires data to', out_path)
 
 def dump_json_profile(profile_filename, output_path, review_ids):
   profile = profile_parser(profile_filename, review_ids)
@@ -249,13 +236,9 @@ def main():
     mp.Process(target=export_arff, args=({}, user2index, item2index, args.out, 'efm.test.arff')).start()
   elif args.task == 'tc':
     efm_parser = EfmOutputParser(args.efm_dir)
-    train = get_text_completion_data(train_pos_profile_path, train_neg_profile_path, item2index, efm_parser)
-    train.to_csv(os.path.join(args.out, TRAIN_FILENAME), index=False)
-    validation = get_text_completion_data(val_pos_profile_path, val_neg_profile_path, item2index, efm_parser)
-    validation.to_csv(os.path.join(args.out, VALIDATION_FILENAME), index=False)
-    test = get_text_completion_data(test_pos_profile_path, test_neg_profile_path, item2index, efm_parser)
-    test.to_csv(os.path.join(args.out, TEST_FILENAME), index=False)
-    export_count(os.path.join(args.out, TRAIN_FILENAME), args.out)
+    mp.Process(target=export_text_completion_data, args=(train_pos_profile_path, train_neg_profile_path, item2index, efm_parser, os.path.join(args.out, TRAIN_FILENAME))).start()
+    mp.Process(target=export_text_completion_data, args=(val_pos_profile_path, val_neg_profile_path, item2index, efm_parser, os.path.join(args.out, VALIDATION_FILENAME))).start()
+    mp.Process(target=export_text_completion_data, args=(test_pos_profile_path, test_neg_profile_path, item2index, efm_parser, os.path.join(args.out, TEST_FILENAME))).start()
 
 if __name__ == '__main__':
   main()
