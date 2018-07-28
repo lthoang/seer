@@ -204,6 +204,120 @@ class Context2VecSingleEmbedding(chainer.Chain):
     sent_y = self._contexts_rep(sent_arr)
     return sent_y[position].data[0]
 
+class AspectSentiContext2VecSingleEmbedding(chainer.Chain):
+  """
+  """
+
+  def __init__(self, gpu, n_vocab, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
+    super(AspectSentiContext2VecSingleEmbedding, self).__init__()
+    with self.init_scope():
+      self.embed = L.EmbedID(n_vocab, n_units)
+      self.loss_func = loss_func
+      self.l1 = L.Linear(n_units + 1, n_units)
+      self.l2r_1 = L.LSTM(n_units, hidden_units)
+      self.r2l_1 = L.LSTM(n_units, hidden_units)
+      self.l3 = L.Linear(2 * hidden_units, 2 * hidden_units)
+      self.l4 = L.Linear(2 * hidden_units, out_units)
+
+    if gpu >= 0:
+      self.to_gpu()
+    self.embed.W.data = self.xp.random.normal(0, math.sqrt(1. / self.embed.W.data.shape[0]), self.embed.W.data.shape).astype(self.xp.float32)
+    self.train = train
+    self.drop_ratio = drop_ratio
+
+  def __call__(self, sent, aspect, score):
+    self.reset_state()
+    loss = self._calculate_loss(sent, aspect, score)
+    reporter.report({'loss': loss}, self)
+    return loss
+
+  def reset_state(self):
+    self.l2r_1.reset_state()
+    self.r2l_1.reset_state()
+
+  def _contexts_rep(self, sent_arr, aspect_arr, score_arr):
+    batch_size = len(sent_arr)
+
+    bos = self.xp.full((batch_size, 1), Toks.BOS, dtype=self.xp.int32)
+    eos = self.xp.full((batch_size, 1), Toks.EOS, dtype=self.xp.int32)
+
+    l2r_sent = self.xp.hstack((bos, sent_arr))          # <bos> a b c
+    r2l_sent = self.xp.hstack((eos, sent_arr[:, ::-1])) # <eos> c b a
+
+    aspect_c = Variable(aspect_arr)
+    aspect_e = self.embed(aspect_c)
+    score_v = Variable(score_arr)
+    aspect_senti_v = F.concat((aspect_e, score_v))
+    if self.drop_ratio > 0:
+      with chainer.using_config('train', self.train):
+        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
+    else:
+      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
+
+    self.l2r_1(aspect_senti_h)
+    self.r2l_1(aspect_senti_h)
+
+    l2r_sent_h = []
+    for i in range(l2r_sent.shape[1]-1): # ignore the last word in the sentence
+      c = Variable(l2r_sent[:, i])
+      e = self.embed(c)
+      if self.drop_ratio > 0:
+        with chainer.using_config('train', self.train):
+          e = F.dropout(e, ratio=self.drop_ratio)
+      h = self.l2r_1(e)
+      l2r_sent_h.append(h)
+
+    r2l_sent_h = []
+    for i in range(r2l_sent.shape[1]-1): # ignore the last word in the sentence
+      c = Variable(r2l_sent[:, i])
+      e = self.embed(c)
+      if self.drop_ratio > 0:
+        with chainer.using_config('train', self.train):
+          e = F.dropout(e, ratio=self.drop_ratio)
+      h = self.r2l_1(e)
+      r2l_sent_h.append(h)
+
+    r2l_sent_h.reverse()
+
+    sent_y = []
+    for l2r_h, r2l_h in zip(l2r_sent_h, r2l_sent_h):
+      bi_h = F.concat((l2r_h, r2l_h))
+      if self.drop_ratio > 0:
+        with chainer.using_config('train', self.train):
+          h1 = F.relu(self.l3(F.dropout(bi_h, ratio=self.drop_ratio)))
+          y = self.l4(F.dropout(h1, ratio=self.drop_ratio))
+      else:
+        h1 = F.relu(self.l3(bi_h))
+        y = self.l4(h1)
+      sent_y.append(y)
+    return sent_y
+
+  def _calculate_loss(self, sent, aspect, score):
+    sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
+    aspect_arr = self.xp.asarray(aspect, dtype=self.xp.int32)
+    score_arr = self.xp.asarray(score, dtype=self.xp.float32)
+    sent_y = self._contexts_rep(sent_arr, aspect_arr, score_arr)
+    sent_x = []
+    for i in range(sent_arr.shape[1]):
+      x = Variable(sent_arr[:, i])
+      sent_x.append(x)
+
+    accum_loss = None
+    for y,x in zip(sent_y, sent_x):
+      loss = self.loss_func(y, x)
+      accum_loss = accum_loss + loss if accum_loss is not None else loss
+
+    return accum_loss
+
+  def get_context_vector(self, x):
+    sent, position, aspect, score = x
+    self.reset_state()
+    sent_arr = self.xp.asarray([sent], dtype=self.xp.int32)
+    aspect_arr = self.xp.asarray([aspect], dtype=self.xp.int32)
+    score_arr = self.xp.asarray([score], dtype=self.xp.float32)
+    sent_y = self._contexts_rep(sent_arr, aspect_arr, score_arr)
+    return sent_y[position].data[0]
+
 class AspectSentiContext2Vec(chainer.Chain):
   """
   Sentiment context model

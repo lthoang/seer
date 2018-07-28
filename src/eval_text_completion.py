@@ -90,6 +90,10 @@ def test(path, model_reader, top_k, gpu, strategy):
 
       if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
+      elif model_reader.params['model_type'] in ['sc2v1']:
+        aspect_v = word2index[row['aspect']] if row['aspect'] in word2index else word2index['<UNK>']
+        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v, [score]), target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         if rating_as_sentiment:

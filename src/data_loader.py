@@ -52,7 +52,7 @@ class DataLoader():
       reader = csv.DictReader(f)
       for row in tqdm(reader, desc='Read data from {} into memory'.format(path)):
         if row['sentence_len'] not in data_by_sentence_len.keys():
-          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
         assert(len(sent_words) > 1)
         sent_inds = []
@@ -72,12 +72,14 @@ class DataLoader():
         data_by_sentence_len[row['sentence_len']]['scores'].append([score])
         data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
         data_by_sentence_len[row['sentence_len']]['aspects_pos'].append([row['aspect_pos']])
-        data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
+        aspect_w = self.word2index[row['aspect']] if row['aspect'] in self.word2index else self.word2index['<UNK>']
+        data_by_sentence_len[row['sentence_len']]['aspects_w'].append(aspect_w)
+        # data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
         data_by_sentence_len[row['sentence_len']]['aspect_vecs'].append(aspect_v)
         data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
         data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
-        data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
-        data_by_sentence_len[row['sentence_len']]['user_ids'].append([row['reviewerID']])
+        # data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
+        # data_by_sentence_len[row['sentence_len']]['user_ids'].append([row['reviewerID']])
         data_by_sentence_len[row['sentence_len']]['ratings'].append([row['overall']])
     return data_by_sentence_len
 
@@ -93,7 +95,7 @@ class DataLoader():
     np.random.shuffle(self.fds)
 
   def read_batch(self, reader, batchsize, word2index):
-    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect_vecs': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
     for row in reader:
       if len(batch['sentences']) >= batchsize: break
       sent_words = row['sentence'].split()
@@ -115,12 +117,14 @@ class DataLoader():
       batch['scores'].append([score])
       batch['aspects'].append([row['aspect']])
       batch['aspects_pos'].append([row['aspect_pos']])
-      batch['aspect_ids'].append([aspect_index])
+      aspect_w = word2index[row['aspect']] if row['aspect'] in word2index else word2index['<UNK>']
+      batch['aspects_w'].append(aspect_w)
+      # batch['aspect_ids'].append([aspect_index])
       batch['aspect_vecs'].append(aspect_v)
       batch['opinions'].append([row['opinion']])
       batch['opinions_pos'].append([row['opinion_pos']])
-      batch['item_ids'].append([row['asin']])
-      batch['user_ids'].append([row['reviewerID']])
+      # batch['item_ids'].append([row['asin']])
+      # batch['user_ids'].append([row['reviewerID']])
       batch['ratings'].append([row['overall']])
     return batch
 
