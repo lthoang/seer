@@ -17,7 +17,7 @@ from chainer.training import extensions, triggers
 import matplotlib
 matplotlib.use('Agg')
 
-from nn import Context2Vec, Context2VecSingleEmbedding, AspectSentiContext2Vec, AspectSentiContext2VecSingleEmbedding, AspectSentiConcatEmbeddingContext2VecSingleEmbedding, Context2VecAspectSenti, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
+from nn import *
 from util import readline_gzip, dump_json
 from random_seed import set_random_seed
 from data_loader import DataLoader
@@ -67,7 +67,7 @@ def get_dataset_iterator(args, data_loader):
   elif args.context in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
     train_iter = Aspect1HotSentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = Aspect1HotSentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
-  elif args.context in ['sc2v1', 'sec2v1']:
+  elif args.context in ['sc2v1', 'c2v1s', 'sec2v1']:
     train_iter = AspectSentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = AspectSentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
   return train_iter, val_iter
@@ -91,6 +91,8 @@ def get_context_model(args, data_loader):
     model = AspectSentiContext2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'c2vs':
     model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+  elif args.context == 'c2v1s':
+    model = Context2VecSingleEmbeddingAspectSenti(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'rsc2v':
     model = RandomSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2vs':
@@ -114,7 +116,7 @@ def parse_arguments():
   parser.add_argument('-p', '--patients', type=int, default=10, help='Counts to let the early stopping trigger be patient')
   parser.add_argument('-o', '--out', default='result', help='Directory to output the result')
   parser.add_argument('-r', '--resume', default='', help='Resume the training from snapshot')
-  parser.add_argument('-c', '--context', default='sc2v', choices=['c2v', 'c2v1', 'sc2v', 'sc2v1', 'osc2v', 'c2vs', 'rsc2v', 'sc2vs', 'sec2v', 'sec2v1', 'sec2va'])
+  parser.add_argument('-c', '--context', default='sc2v', choices=['c2v', 'c2v1', 'sc2v', 'sc2v1', 'osc2v', 'c2vs', 'c2v1s', 'rsc2v', 'sc2vs', 'sec2v', 'sec2v1', 'sec2va'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
@@ -164,7 +166,7 @@ def main():
 
   if args.context in ['c2v', 'c2v1', 'rsc2v']:
     convert = convert_c2v
-  elif args.context in ['sc2v1', 'sec2v1']:
+  elif args.context in ['sc2v1', 'c2v1s', 'sec2v1']:
     convert = convert_sc2v1
   else:
     convert = convert_sc2v
