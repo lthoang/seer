@@ -4,7 +4,7 @@ import chainer
 from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
-from nn import Context2Vec, Context2VecSingleEmbedding, AspectSentiContext2Vec, AspectSentiContext2VecSingleEmbedding, Context2VecAspectSenti, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
+from nn import Context2Vec, Context2VecSingleEmbedding, AspectSentiContext2Vec, AspectSentiContext2VecSingleEmbedding, AspectSentiConcatEmbeddingContext2VecSingleEmbedding, Context2VecAspectSenti, RandomSentiContext2Vec, AspectSentiContext2VecSeq, AspectSentiConcatEmbeddingContext2Vec, AspectSentiConcatEmbeddingContext2VecAspectAttention
 from util import load_dict, load_json
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
@@ -69,6 +69,8 @@ class ModelReader():
       model = AspectSentiContext2VecSeq(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sec2v':
       model = AspectSentiConcatEmbeddingContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    elif params['model_type'] == 'sec2v1':
+      model = AspectSentiConcatEmbeddingContext2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sec2va':
       model = AspectSentiConcatEmbeddingContext2VecAspectAttention(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
