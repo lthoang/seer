@@ -108,7 +108,7 @@ class Context2Vec(chainer.Chain):
 
 class Context2VecSingleEmbedding(chainer.Chain):
   """
-  Context2Vec model
+  Context2Vec with single embedding model
   """
 
   def __init__(self, gpu, n_vocab, n_units, hidden_units, out_units, loss_func, train=True, drop_ratio=0.0):
@@ -214,8 +214,7 @@ class AspectSentiContext2Vec(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.l1 = L.Linear(n_aspect, hidden_units)
-      self.l2 = L.Linear(hidden_units, n_units)
+      self.l1 = L.Linear(n_aspect, n_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
@@ -251,11 +250,9 @@ class AspectSentiContext2Vec(chainer.Chain):
     aspect_senti_v = Variable(aspect_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
-        aspect_senti_h = self.l2(F.dropout(aspect_senti_h, ratio=self.drop_ratio))
+        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
     else:
-      aspect_senti_h = F.relu(self.l1(aspect_senti_v))
-      aspect_senti_h = self.l2(aspect_senti_h)
+      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
 
     self.l2r_1(aspect_senti_h)
     self.r2l_1(aspect_senti_h)
@@ -437,8 +434,7 @@ class RandomSentiContext2Vec(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.l1 = L.Linear(n_aspect, hidden_units)
-      self.l2 = L.Linear(hidden_units, n_units)
+      self.l1 = L.Linear(n_aspect, n_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
@@ -480,11 +476,9 @@ class RandomSentiContext2Vec(chainer.Chain):
     rand_senti_v = Variable(rand_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        rand_senti_h = F.relu(self.l1(F.dropout(rand_senti_v, ratio=self.drop_ratio)))
-        rand_senti_h = self.l2(F.dropout(rand_senti_h, ratio=self.drop_ratio))
+        rand_senti_h = F.tanh(self.l1(F.dropout(rand_senti_v, ratio=self.drop_ratio)))
     else:
-      rand_senti_h = F.relu(self.l1(rand_senti_v))
-      rand_senti_h = self.l2(rand_senti_h)
+      rand_senti_h = F.tanh(self.l1(rand_senti_v))
 
     self.l2r_1(rand_senti_h)
     self.r2l_1(rand_senti_h)
@@ -559,7 +553,6 @@ class AspectSentiContext2VecSeq(chainer.Chain):
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
       self.l1 = L.Linear(n_aspect, hidden_units)
-      self.l2 = L.Linear(hidden_units, hidden_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units + hidden_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units + hidden_units, hidden_units)
@@ -595,11 +588,9 @@ class AspectSentiContext2VecSeq(chainer.Chain):
     aspect_senti_v = Variable(aspect_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
-        aspect_senti_h = self.l2(F.dropout(aspect_senti_h, ratio=self.drop_ratio))
+        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
     else:
-      aspect_senti_h = F.relu(self.l1(aspect_senti_v))
-      aspect_senti_h = self.l2(aspect_senti_h)
+      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
 
     l2r_h = aspect_senti_h
     r2l_h = aspect_senti_h
@@ -677,8 +668,7 @@ class AspectSentiConcatEmbeddingContext2Vec(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.l1 = L.Linear(n_aspect, hidden_units)
-      self.l2 = L.Linear(hidden_units, n_units)
+      self.l1 = L.Linear(n_aspect, n_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(2 * n_units, hidden_units)
       self.r2l_1 = L.LSTM(2 * n_units, hidden_units)
@@ -714,11 +704,9 @@ class AspectSentiConcatEmbeddingContext2Vec(chainer.Chain):
     aspect_senti_v = Variable(aspect_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
-        aspect_senti_h = self.l2(F.dropout(aspect_senti_h, ratio=self.drop_ratio))
+        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
     else:
-      aspect_senti_h = F.relu(self.l1(aspect_senti_v))
-      aspect_senti_h = self.l2(aspect_senti_h)
+      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
 
     l2r_sent_h = []
     for i in range(l2r_sent.shape[1]-1): # ignore the last word in the sentence
@@ -794,8 +782,7 @@ class AspectSentiConcatEmbeddingContext2VecAspectAttention(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.l1 = L.Linear(n_aspect, hidden_units)
-      self.l2 = L.Linear(hidden_units, out_units)
+      self.l1 = L.Linear(n_aspect, out_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units + out_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units + out_units, hidden_units)
@@ -831,11 +818,9 @@ class AspectSentiConcatEmbeddingContext2VecAspectAttention(chainer.Chain):
     aspect_senti_v = Variable(aspect_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
-        aspect_senti_h = self.l2(F.dropout(aspect_senti_h, ratio=self.drop_ratio))
+        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
     else:
-      aspect_senti_h = F.relu(self.l1(aspect_senti_v))
-      aspect_senti_h = self.l2(aspect_senti_h)
+      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
 
     l2r_sent_h = []
     for i in range(l2r_sent.shape[1]-1): # ignore the last word in the sentence
