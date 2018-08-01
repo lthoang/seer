@@ -2,7 +2,7 @@ import os
 import argparse
 import pandas as pd
 from tqdm import tqdm
-from util import readline
+from util import readline, readline_gzip
 from collections import Counter
 
 def parse_args():
@@ -21,7 +21,8 @@ def profile_parser(path, sentiment=1):
   cur_product = None
   cur_feature = None
   cur_opinion = None
-  for line in tqdm(readline(path), desc=path):
+  readline_f = readline_gzip if os.path.splitext(path)[1] == '.gz' else readline
+  for line in tqdm(readline_f(path), desc=path):
     tokens = line.split('\t')
     if tokens[0] == 'e':
       cur_product = tokens[2].strip()

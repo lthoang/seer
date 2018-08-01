@@ -31,7 +31,8 @@ def profile_parser(path, review_ids):
   cur_feature = None
   cur_opinion = None
   is_skip = False
-  for line in tqdm(readline(path), desc=path):
+  readline_f = readline_gzip if os.path.splitext(path)[1] == '.gz' else readline
+  for line in tqdm(readline_f(path), desc=path):
     tokens = line.split('\t')
     if tokens[0] != 'e' and is_skip == True: continue
     if tokens[0] == 'e':
