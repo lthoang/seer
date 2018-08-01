@@ -3,80 +3,51 @@ import sys
 import argparse
 import pandas as pd
 from tqdm import tqdm
-from defs import SPLITTED_DIR, GROUPED_DIR, FILTERED_FILE, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
+from defs import SPLITTED_DIR, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
+
+SPLITTED_INFO_FILENAME = 'split.info'
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
-  parser.add_argument('-i', '--input', default='data/raw/merged.json.gz', help='Input file')
+  parser.add_argument('-i', '--input', default='data/profile.csv', help='Input file')
   parser.add_argument('-o', '--out', default='dist', help='Ouput directory')
-  parser.add_argument('-n', '--number_of_items', type=int, default=-1, help='Number of items to split data')
-  parser.add_argument('-rt', '--ratio_train', type=float, default=.8, help='Training set ratio')
   parser.add_argument('-rv', '--ratio_validation', type=float, default=.1, help='Validation set ratio')
-  parser.add_argument('-mr', '--min_reviews', type=int, default=0, help='Minimum number of reviews')
+  parser.add_argument('-rt', '--ratio_test', type=float, default=.1, help='Test set ratio')
   args = parser.parse_args()
-  print('Input raw file:', args.input)
-  assert(args.ratio_train > 0 and args.ratio_validation > 0 and 1. - args.ratio_train - args.ratio_validation > 0)
-  print('Train/validation:', args.ratio_train, args.ratio_validation)
+  print('Input file:', args.input)
+  assert(args.ratio_test > 0 and args.ratio_validation > 0 and 1. - args.ratio_test - args.ratio_validation > 0)
+  print('Split ratio:', round(1 - args.ratio_validation - args.ratio_test, 2), args.ratio_validation, args.ratio_test)
   print('')
   return args
 
-def export_reviews_grouped_by_items(output_dir, reviews):
-  item_reviews_files = []
-  grouped_path = os.path.join(output_dir, GROUPED_DIR)
-  if not os.path.exists(grouped_path):
-    os.makedirs(grouped_path)
-  item_ids = set(list(reviews['asin']))
-  for item_id in tqdm(item_ids, desc='Exporting reviews group by items'):
-    review_file = os.path.join(grouped_path, item_id)
-    item_reviews_files.append((item_id, review_file))
-    reviews[reviews['asin'] == item_id].sort_values(by=['unixReviewTime']).to_csv(review_file, index=False)
-  return item_reviews_files
-
-def export_splitted_file(args, output_dir, item_reviews_files):
-  splitted_path = os.path.join(output_dir, SPLITTED_DIR)
-  if not os.path.exists(splitted_path):
-    os.makedirs(splitted_path)
-  train_dfs = []
-  val_dfs = []
-  test_dfs = []
-  for _, review_file in tqdm(item_reviews_files, desc='Splitting data'):
-    item_reviews = pd.read_csv(review_file)
-    df_count = int(len(item_reviews))
-    num_train = int(df_count * args.ratio_train)
-    num_validation = int(df_count * args.ratio_validation)
-    train_dfs.append(item_reviews[:num_train])
-    val_dfs.append(item_reviews[num_train:(num_train + num_validation)])
-    test_dfs.append(item_reviews[(num_train + num_validation):])
-  pd.concat(train_dfs).to_csv(os.path.join(output_dir, SPLITTED_TRAIN_FILE), index=False)
-  pd.concat(val_dfs).to_csv(os.path.join(output_dir, SPLITTED_VALIDATION_FILE), index=False)
-  pd.concat(test_dfs).to_csv(os.path.join(output_dir, SPLITTED_TEST_FILE), index=False)
-  print('Done exporting splitted data')
-
 def main():
   args = parse_arguments()
-  output_dir = args.out
+  splitted_path = os.path.join(args.out, SPLITTED_DIR)
+  if not os.path.exists(splitted_path):
+    os.makedirs(splitted_path)
 
-  if not os.path.exists(output_dir):
-    os.makedirs(output_dir)
+  profile = pd.read_csv(args.input)
+  users = set(profile['reviewerID'])
+  test = pd.DataFrame(columns=list(profile))
+  validation = pd.DataFrame(columns=list(profile))
+  train = pd.DataFrame(columns=list(profile))
+  profile['id'] = profile['reviewerID'].map(str) + '-' + profile['asin'].map(str) + '-' + profile['unixTimeReview'].map(str)
+  for user in users:
+    user_reviews = profile[profile['reviewerID'] == user].groupby(['reviewerID', 'asin', 'unixTimeReview', 'id'])['reviewerID', 'asin', 'unixTimeReview', 'id'].nunique().drop(columns=['reviewerID', 'asin', 'unixTimeReview', 'id']).reset_index().sort_values(by=['unixTimeReview'], ascending=False).reset_index(drop=True)
+    review_counts = user_reviews.groupby(['reviewerID']).count().loc[user]['asin']
+    num_test = int(args.ratio_test * review_counts)
+    num_validation = int(args.ratio_validation * review_counts)
+    test = test.append(profile[profile['id'].isin(list(user_reviews[0:num_test]['id']))])
+    validation = validation.append(profile[profile['id'].isin(list(user_reviews[num_test:num_test+num_validation]['id']))])
+    train = train.append(profile[profile['id'].isin(list(user_reviews[num_test+num_validation:]['id']))])
 
-  print('Reading data from input...')
-  raw = pd.read_json(args.input, lines=True)
-  print('Done reading data from input...')
-  print('Counting number of reviews in every item')
-  reviews_by_item_count = raw.groupby(['asin']).size().reset_index(name='count')
-  print('Done counting number of reviews in every item')
-  print('Filtering out items with number of reviews less than', args.min_reviews)
-  filtered_out_items = list(reviews_by_item_count[reviews_by_item_count['count'] < args.min_reviews]['asin'])
-  filtered_reviews = raw[(~raw['asin'].isin(filtered_out_items))].sort_values(by=['asin'])
-  print('Done filtering out items with number of reviews less than', args.min_reviews)
-  # print('Saving filtered data to', os.path.join(output_dir, FILTERED_FILE))
-  # filtered_reviews.to_csv(os.path.join(output_dir, FILTERED_FILE), index=False)
-  # print('Done saving filtered data to', os.path.join(output_dir, FILTERED_FILE))
-
-  item_reviews_files = export_reviews_grouped_by_items(output_dir, filtered_reviews)
-  number_of_items = args.number_of_items if args.number_of_items > 0 else len(item_reviews_files)
-
-  export_splitted_file(args, output_dir, item_reviews_files[:number_of_items])
+  users, items = list(train['reviewerID']), list(train['asin'])
+  test[(test['reviewerID'].isin(users) & test['asin'].isin(items))].drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TEST_FILE), index=False)
+  validation[(validation['reviewerID'].isin(users) & validation['asin'].isin(items))].drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_VALIDATION_FILE), index=False)
+  train.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TRAIN_FILE), index=False)
+  with open(os.path.join(args.out, SPLITTED_INFO_FILENAME), 'w') as f:
+    f.write('n_train,n_validation,n_test\n')
+    f.write('%d,%d,%d\n' % (len(train), len(validation), len(test)))
 
 if __name__ == '__main__':
   main()

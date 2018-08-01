@@ -22,7 +22,7 @@ def export_sentires_data(args, output_dir, reviews):
   raw_file = open(os.path.join(sentires_path, '{}.raw'.format(args.filename_prefix)), 'w')
   product_file_review_level = open(os.path.join(sentires_path, '{}.review.product'.format(args.filename_prefix)), 'w')
   for i, r in tqdm(reviews.iterrows(), desc='Exporting sentires data'):
-    product_file_review_level.write("{}\t{}\t{}\n".format("-".join([str(r['reviewerID']), str(r['asin']), str(r['overall'])]), 1, "http://dummy.url"))
+    product_file_review_level.write("{}\t{}\t{}\n".format("-".join([str(r['reviewerID']), str(r['asin']), str(r['overall']), str(r['unixReviewTime'])]), 1, "http://dummy.url"))
     product_file_review_level.write("\t<DOC>\n\t{}\n\t{}\n\t</DOC>\n".format(r['summary'], r['reviewText']))
     raw_file.write("<DOC>\n{}\n{}\n</DOC>\n".format(r['summary'], r['reviewText']))
   raw_file.close()

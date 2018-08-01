@@ -4,6 +4,7 @@ import re
 import numpy as np
 from collections import Counter
 from nltk.tokenize import word_tokenize
+from nltk.stem.porter import PorterStemmer
 from tqdm import tqdm
 import csv
 import json
@@ -78,11 +79,21 @@ def load_count(path, sep=None):
 def reverse_key(key_value):
   return {v:k for k, v in key_value.items()}
 
-def parse_sentence(sentence):
+def parse_sentence(sentence, opinion, aspect):
+  stemmer = PorterStemmer()
+  sentence = re.sub(re.compile("(^| )({})".format(opinion)), r"\1<o>\2</o>", sentence, 1)
+  if not OPINION_EXP.match(sentence):
+    sentence = re.sub(re.compile("(^| )({})".format(stemmer.stem(opinion))), r"\1<o>\2</o>", sentence, 1)
+  sentence = re.sub(re.compile("(^| )({})".format(aspect)), r"\1<f>\2</f>", sentence, 1)
+  if not ASPECT_EXP.match(sentence):
+    sentence = re.sub(re.compile("(^| )({})".format(stemmer.stem(aspect))), r"\1<f>\2</f>", sentence, 1)
+  sentence = re.sub(re.compile("<o>{}</o>".format(opinion)), "<o>{}</o>".format("_".join(opinion.split(" "))), sentence)
+  sentence = re.sub(re.compile("<f>{}</f>".format(aspect)), "<f>{}</f>".format("_".join(aspect.split(" "))), sentence)
+  sentence = re.sub(r"(<\w?>[ \w]+)(</\w?>)([-\w]+)", r"\1\3\2", sentence)
+  sentence = re.sub(r"\(\d+\)$", "", sentence).strip().lower()
+
   opinion_pos = None
   aspect_pos = None
-  opinion = None
-  aspect = None
 
   opinion_segments = OPINION_EXP.match(sentence)
   if opinion_segments is not None:
