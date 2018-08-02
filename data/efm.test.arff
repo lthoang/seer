@@ -1,0 +1,8 @@
+@RELATION user-item
+
+@ATTRIBUTE user NUMERIC
+@ATTRIBUTE item NUMERIC
+@ATTRIBUTE rating NUMERIC
+@ATTRIBUTE feature-sentiment STRING
+
+@DATA
