@@ -57,9 +57,7 @@ def load_dict(path, sep=None):
   return dic
 
 def save_count(values, path):
-  counts = Counter()
-  for v in tqdm(values, desc='Counting'):
-    counts[v] += 1
+  counts = Counter(values)
   with open(path, 'w') as f:
     for w, count in tqdm(counts.most_common(), desc='Saving count {}'.format(path)):
       f.write('%s %d\n' % (w, count))
