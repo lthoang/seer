@@ -13,7 +13,6 @@ from util import to_one_hot, flatten_json, dict_to_csv, dump_json
 from nltk.corpus import wordnet as wn
 from itertools import chain
 
-
 def predict_top_k(x, target_words, w, index2word, model, top_k=10):
   rank = -1
   words = []
@@ -88,7 +87,7 @@ def test(path, model_reader, top_k, gpu, strategy):
           w_opion2index = aspect2eval[aspect]['w_opinion2index']
           index2candidate = aspect2eval[aspect]['index2candidate']
 
-      if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v']:
+      if model_reader.params['model_type'] in ['c2v', 'c2v1', 'rsc2v', 'rsc2v1']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['sc2v1', 'c2v1s', 'sec2v1']:
         aspect_v = word2index[row['aspect']] if row['aspect'] in word2index else word2index['<UNK>']

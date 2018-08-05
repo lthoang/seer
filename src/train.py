@@ -61,7 +61,7 @@ def export_params(args):
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
 def get_dataset_iterator(args, data_loader):
-  if args.context in ['c2v', 'c2v1', 'rsc2v']:
+  if args.context in ['c2v', 'c2v1', 'rsc2v', 'rsc2v1']:
     train_iter = SentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = SentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
   elif args.context in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
@@ -95,6 +95,8 @@ def get_context_model(args, data_loader):
     model = Context2VecSingleEmbeddingAspectSenti(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'rsc2v':
     model = RandomSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+  elif args.context == 'rsc2v1':
+    model = RandomAspectSentiContext2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sc2vs':
     model = AspectSentiContext2VecSeq(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   elif args.context == 'sec2v':
@@ -116,7 +118,7 @@ def parse_arguments():
   parser.add_argument('-p', '--patients', type=int, default=10, help='Counts to let the early stopping trigger be patient')
   parser.add_argument('-o', '--out', default='result', help='Directory to output the result')
   parser.add_argument('-r', '--resume', default='', help='Resume the training from snapshot')
-  parser.add_argument('-c', '--context', default='sc2v', choices=['c2v', 'c2v1', 'sc2v', 'sc2v1', 'osc2v', 'c2vs', 'c2v1s', 'rsc2v', 'sc2vs', 'sec2v', 'sec2v1', 'sec2va'])
+  parser.add_argument('-c', '--context', default='sc2v', choices=['c2v', 'c2v1', 'sc2v', 'sc2v1', 'osc2v', 'c2vs', 'c2v1s', 'rsc2v', 'rsc2v1', 'sc2vs', 'sec2v', 'sec2v1', 'sec2va'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
@@ -164,7 +166,7 @@ def main():
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
 
-  if args.context in ['c2v', 'c2v1', 'rsc2v']:
+  if args.context in ['c2v', 'c2v1', 'rsc2v', 'rsc2v1']:
     convert = convert_c2v
   elif args.context in ['sc2v1', 'c2v1s', 'sec2v1']:
     convert = convert_sc2v1

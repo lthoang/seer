@@ -67,6 +67,8 @@ class ModelReader():
       model = Context2VecSingleEmbeddingAspectSenti(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'rsc2v':
       model = RandomSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+    elif params['model_type'] == 'rsc2v1':
+      model = RandomAspectSentiContext2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sc2vs':
       model = AspectSentiContext2VecSeq(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     elif params['model_type'] == 'sec2v':
