@@ -32,7 +32,7 @@ def main():
   validation = pd.DataFrame(columns=list(profile))
   train = pd.DataFrame(columns=list(profile))
   profile['id'] = profile['reviewerID'].map(str) + '-' + profile['asin'].map(str) + '-' + profile['unixTimeReview'].map(str)
-  for user in users:
+  for user in tqdm(users, 'Splitting by users'):
     user_reviews = profile[profile['reviewerID'] == user].groupby(['reviewerID', 'asin', 'unixTimeReview', 'id'])['reviewerID', 'asin', 'unixTimeReview', 'id'].nunique().drop(columns=['reviewerID', 'asin', 'unixTimeReview', 'id']).reset_index().sort_values(by=['unixTimeReview'], ascending=False).reset_index(drop=True)
     review_counts = user_reviews.groupby(['reviewerID']).count().loc[user]['asin']
     num_test = int(args.ratio_test * review_counts)
@@ -42,12 +42,14 @@ def main():
     train = train.append(profile[profile['id'].isin(list(user_reviews[num_test+num_validation:]['id']))])
 
   users, items = list(train['reviewerID']), list(train['asin'])
+  with open(os.path.join(args.out, SPLITTED_INFO_FILENAME), 'w') as f:
+    f.write('count_by,n_train,n_validation,n_test\n')
+    f.write('%s,%d,%d,%d\n' % ('n_sentence', len(train), len(validation), len(test)))
+    f.write('%s,%d,%d,%d\n' % ('n_review', len(set(train['id'])), len(set(validation['id'])), len(set(test['id']))))
+
   test[(test['reviewerID'].isin(users) & test['asin'].isin(items))].drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TEST_FILE), index=False)
   validation[(validation['reviewerID'].isin(users) & validation['asin'].isin(items))].drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_VALIDATION_FILE), index=False)
   train.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TRAIN_FILE), index=False)
-  with open(os.path.join(args.out, SPLITTED_INFO_FILENAME), 'w') as f:
-    f.write('n_train,n_validation,n_test\n')
-    f.write('%d,%d,%d\n' % (len(train), len(validation), len(test)))
 
 if __name__ == '__main__':
   main()

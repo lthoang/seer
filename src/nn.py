@@ -237,7 +237,6 @@ class AspectSentiContext2VecSingleEmbedding(chainer.Chain):
 
   def _contexts_rep(self, sent_arr, aspect_arr, score_arr):
     batch_size = len(sent_arr)
-    print(sent_arr.shape, aspect_arr.shape, score_arr.shape)
     bos = self.xp.full((batch_size, 1), Toks.BOS, dtype=self.xp.int32)
     eos = self.xp.full((batch_size, 1), Toks.EOS, dtype=self.xp.int32)
 
