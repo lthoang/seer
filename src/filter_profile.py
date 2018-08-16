@@ -59,6 +59,7 @@ def main(args):
   stop_opinions += ["_".join(o.split(" ")) for o in stop_opinions if len(o.split(" ")) > 1]
   profile = pd.read_csv(args.input)
   profile = profile[(~profile['aspect'].isin(stop_aspects) & ~profile['opinion'].isin(stop_opinions))]  # filter out records with stop aspect/opinion
+  profile = profile[(profile['opinion_pos'].notnull() & profile['aspect_pos'].notnull())]
   profile_info = open(os.path.join(args.out, PROFILE_INFO_FILENAME), 'w')
   profile_info.write('# users: {}\n'.format(len(set(profile['reviewerID']))))
   profile_info.write('# items: {}\n'.format(len(set(profile['asin']))))
