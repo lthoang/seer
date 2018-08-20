@@ -11,6 +11,7 @@ from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COU
 class DataLoader():
   sent_counts_filename = SENT_COUNTS_FILENAME
   def __init__(self, args, rating_as_sentiment=False):
+    self.args = args
     self.path = args.indir
     self.trimfreq = args.trimfreq
     self.trimmed_word2count, self.word2index, self.index2word, self.aspect2index, self.opinion2index = self.read_and_trim_vocab(self.path, self.trimfreq)
@@ -52,7 +53,7 @@ class DataLoader():
       reader = csv.DictReader(f)
       for row in tqdm(reader, desc='Read data from {} into memory'.format(path)):
         if row['sentence_len'] not in data_by_sentence_len.keys():
-          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
         assert(len(sent_words) > 1)
         sent_inds = []
@@ -77,6 +78,7 @@ class DataLoader():
         # data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
         data_by_sentence_len[row['sentence_len']]['aspect1hot'].append(aspect1hot)
         data_by_sentence_len[row['sentence_len']]['aspect_senti'].append(aspect1hot * score)
+        data_by_sentence_len[row['sentence_len']]['random_aspect_senti'].append(to_one_hot(np.random.choice(len(self.aspect2index)), len(self.aspect2index), np.random.random(1).astype(np.float32) * 4 + 1)) # score range from 1 to 5)
         data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
         data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
         # data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
@@ -96,7 +98,7 @@ class DataLoader():
     np.random.shuffle(self.fds)
 
   def read_batch(self, reader, batchsize, word2index):
-    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
     for row in reader:
       if len(batch['sentences']) >= batchsize: break
       sent_words = row['sentence'].split()
@@ -123,6 +125,7 @@ class DataLoader():
       # batch['aspect_ids'].append([aspect_index])
       batch['aspect1hot'].append(aspect1hot)
       batch['aspect_senti'].append(aspect1hot * score)
+      batch['random_aspect_senti'].append(to_one_hot(np.random.choice(len(self.aspect2index)), len(self.aspect2index), np.random.random(1).astype(np.float32) * 4 + 1)) # score range from 1 to 5)
       batch['opinions'].append([row['opinion']])
       batch['opinions_pos'].append([row['opinion_pos']])
       # batch['item_ids'].append([row['asin']])

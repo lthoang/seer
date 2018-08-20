@@ -46,7 +46,8 @@ def test(path, model_reader, top_k, gpu, strategy):
   aspect2index = model_reader.aspect2index
   opinion2index = model_reader.opinion2index
   model = model_reader.model
-  rating_as_sentiment = True if model_reader.params['model_type'] == 'oasc2v' else False
+  rating_as_sentiment = True if model_reader.params['model_type'] == 'aoc2v' else False
+  n_aspect = max(aspect2index.values()) + 1
 
   xp = cuda.cupy if gpu >= 0 else np
   candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
@@ -87,15 +88,22 @@ def test(path, model_reader, top_k, gpu, strategy):
           w_opion2index = aspect2eval[aspect]['w_opinion2index']
           index2candidate = aspect2eval[aspect]['index2candidate']
 
-      if model_reader.params['model_type'] in ['c2v', 'rasc2v']:
+      if model_reader.params['model_type'] in ['c2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
-      elif model_reader.params['model_type'] in ['asc2v', 'oasc2v', 'c2vs', 'asc2vs', 'sec2v', 'sec2va']:
+      elif model_reader.params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v', 'c2vas']:
         aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
         if rating_as_sentiment:
           score = float(row['overall'])
         else:
           score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
-        aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
+        if model_reader.params['model_type'] == 'ac2v':
+          aspect_v = to_one_hot(aspect_id, n_aspect)
+        elif model_reader.params['model_type'] == 'sc2v':
+          aspect_v = [score]
+        elif model_reader.params['model_type'] in ['asc2v', 'aoc2v', 'c2vas']:
+          aspect_v = to_one_hot(aspect_id, n_aspect, score)
+        elif model_reader.params['model_type'] == 'rasc2v':
+          aspect_v = to_one_hot(xp.random.choice(n_aspect), n_aspect, xp.random.random(1).astype(xp.float32) * 4 + 1) # score range from 1 to 5
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       else:
         raise Exception('Unimplement exception')

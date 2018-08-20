@@ -53,14 +53,14 @@ def get_dataset_iterator(args, data_loader):
   if args.context in ['c2v']:
     train_iter = SentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = SentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
-  elif args.context in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'c2vas']:
-    train_iter = Aspect1HotSentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
-    val_iter = Aspect1HotSentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
+  elif args.context in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v', 'c2vas']:
+    train_iter = SentimentSentenceDynamicIterator(args, data_loader, args.batchsize, True)
+    val_iter = SentimentSentenceIterator(args, data_loader.get_validation_data(), args.batchsize, False)
   return train_iter, val_iter
 
 def get_context_model(args, data_loader):
   n_vocab = max(data_loader.word2index.values()) + 1
-  n_aspect = max(data_loader.aspect2index.values()) + 1
+  n_aspect = 1 if args.context == 'sc2v' else max(data_loader.aspect2index.values()) + 1
   context_word_units = args.unit
   lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * args.unit
   target_word_units = IN_TO_OUT_UNITS_RATIO * args.unit
