@@ -55,28 +55,10 @@ class ModelReader():
 
     if params['model_type'] == 'c2v':
       model = Context2Vec(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'c2v1':
-      model = Context2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'sc2v1':
-      model = AspectSentiContext2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] in ['sc2v', 'osc2v']:
+    elif params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'rasc2v']:
       model = AspectSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'c2vs':
+    elif params['model_type'] == 'c2vas':
       model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'c2v1s':
-      model = Context2VecSingleEmbeddingAspectSenti(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'rsc2v':
-      model = RandomSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'rsc2v1':
-      model = RandomAspectSentiContext2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'sc2vs':
-      model = AspectSentiContext2VecSeq(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'sec2v':
-      model = AspectSentiConcatEmbeddingContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'sec2v1':
-      model = AspectSentiConcatEmbeddingContext2VecSingleEmbedding(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'sec2va':
-      model = AspectSentiConcatEmbeddingContext2VecAspectAttention(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
     return w, word2index, index2word, aspect2index, opinion2index, aspect_opinions, model

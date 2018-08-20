@@ -8,7 +8,7 @@ def parse_arguments():
   parser.add_argument('-i', '--indir', default='result')
   parser.add_argument('-o', '--out', default='result')
   parser.add_argument('-s', '--subdir', default='')
-  parser.add_argument('-c', '--contexts', default='c2v,sc2v,rsc2v,sc2vs,sec2v,sec2va')
+  parser.add_argument('-c', '--contexts', default='c2v,ac2v,sc2v,asc2v,rasc2v,aoc2v')
   args = parser.parse_args()
   print('')
   return args

@@ -22,27 +22,16 @@ from util import readline_gzip, dump_json
 from random_seed import set_random_seed
 from data_loader import DataLoader
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
-from data_iterator import SentenceIterator, SentenceDynamicIterator, Aspect1HotSentimentSentenceIterator, Aspect1HotSentimentSentenceDynamicIterator, AspectSentimentSentenceIterator, AspectSentimentSentenceDynamicIterator
+from data_iterator import *
 
-def convert_c2v(batch, device):
+def convert(batch, device):
+  converted = ()
   if device >= 0:
-    batch = cuda.to_gpu(batch)
-  return batch
-
-def convert_sc2v(batch, device):
-  sentences, scores = batch
-  if device >= 0:
-    sentences = cuda.to_gpu(sentences)
-    scores = cuda.to_gpu(scores)
-  return sentences, scores
-
-def convert_sc2v1(batch, device):
-  sentences, aspects, scores = batch
-  if device >= 0:
-    sentences = cuda.to_gpu(sentences)
-    aspects = cuda.to_gpu(aspects)
-    scores = cuda.to_gpu(scores)
-  return sentences, aspects, scores
+    for data in batch:
+      converted = converted + (cuda.to_gpu(data),)
+  else:
+    converted = batch
+  return converted
 
 def dump_vocab(filename, word2index):
   with open(filename, 'w') as f:
@@ -61,15 +50,12 @@ def export_params(args):
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
 
 def get_dataset_iterator(args, data_loader):
-  if args.context in ['c2v', 'c2v1', 'rsc2v', 'rsc2v1']:
+  if args.context in ['c2v']:
     train_iter = SentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = SentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
-  elif args.context in ['sc2v', 'osc2v', 'c2vs', 'sc2vs', 'sec2v', 'sec2va']:
+  elif args.context in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'c2vas']:
     train_iter = Aspect1HotSentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
     val_iter = Aspect1HotSentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
-  elif args.context in ['sc2v1', 'c2v1s', 'sec2v1']:
-    train_iter = AspectSentimentSentenceDynamicIterator(data_loader, args.batchsize, True)
-    val_iter = AspectSentimentSentenceIterator(data_loader.get_validation_data(), args.batchsize, False)
   return train_iter, val_iter
 
 def get_context_model(args, data_loader):
@@ -83,28 +69,10 @@ def get_context_model(args, data_loader):
   loss_func.W.data[...] = 0
   if args.context == 'c2v':
     model = Context2Vec(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'c2v1':
-    model = Context2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context in ['sc2v', 'osc2v']:
+  elif args.context in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v']:
     model = AspectSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'sc2v1':
-    model = AspectSentiContext2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'c2vs':
+  elif args.context == 'c2vas':
     model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'c2v1s':
-    model = Context2VecSingleEmbeddingAspectSenti(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'rsc2v':
-    model = RandomSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'rsc2v1':
-    model = RandomAspectSentiContext2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'sc2vs':
-    model = AspectSentiContext2VecSeq(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'sec2v':
-    model = AspectSentiConcatEmbeddingContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'sec2v1':
-    model = AspectSentiConcatEmbeddingContext2VecSingleEmbedding(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-  elif args.context == 'sec2va':
-    model = AspectSentiConcatEmbeddingContext2VecAspectAttention(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
   return model
 
 def parse_arguments():
@@ -118,7 +86,7 @@ def parse_arguments():
   parser.add_argument('-p', '--patients', type=int, default=10, help='Counts to let the early stopping trigger be patient')
   parser.add_argument('-o', '--out', default='result', help='Directory to output the result')
   parser.add_argument('-r', '--resume', default='', help='Resume the training from snapshot')
-  parser.add_argument('-c', '--context', default='sc2v', choices=['c2v', 'c2v1', 'sc2v', 'sc2v1', 'osc2v', 'c2vs', 'c2v1s', 'rsc2v', 'rsc2v1', 'sc2vs', 'sec2v', 'sec2v1', 'sec2va'])
+  parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
@@ -150,8 +118,8 @@ def main():
     cuda.get_device(args.gpu).use()
   set_random_seed(args.random_seed, (args.gpu,))
   export_params(args)
-  rating_as_sentiment = True if args.context == 'osc2v' else False
-  data_loader = DataLoader(args.indir, args.trimfreq, rating_as_sentiment)
+  rating_as_sentiment = True if args.context == 'aoc2v' else False
+  data_loader = DataLoader(args, rating_as_sentiment)
   dump_vocab(os.path.join(args.out, args.vocab_file), data_loader.word2index)
   dump_vocab(os.path.join(args.out, args.aspect_file), data_loader.aspect2index)
   dump_vocab(os.path.join(args.out, args.opinion_file), data_loader.opinion2index)
@@ -166,14 +134,8 @@ def main():
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
 
-  if args.context in ['c2v', 'c2v1', 'rsc2v', 'rsc2v1']:
-    convert = convert_c2v
-  elif args.context in ['sc2v1', 'c2v1s', 'sec2v1']:
-    convert = convert_sc2v1
-  else:
-    convert = convert_sc2v
-  early_stop = triggers.EarlyStoppingTrigger(monitor='validation/main/loss', patients=args.patients, max_trigger=(args.epoch, 'epoch'))
   updater = training.updaters.StandardUpdater(train_iter, optimizer, converter=convert, device=args.gpu)
+  early_stop = triggers.EarlyStoppingTrigger(monitor='validation/main/loss', patients=args.patients, max_trigger=(args.epoch, 'epoch'))
   trainer = training.Trainer(updater, stop_trigger=early_stop, out=args.out)
   trainer.extend(extensions.Evaluator(val_iter, model, converter=convert, device=args.gpu))
   trainer.extend(extensions.LogReport())
