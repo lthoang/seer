@@ -6,6 +6,7 @@ import numpy as np
 from chainer.backends import cuda
 from model_reader import ModelReader
 from data_loader import DataLoader
+from random_seed import set_random_seed
 from defs import Toks, RESULT_FILENAME, FULL_TEST_RESULTS_FILENAME, RANKING_FILENAME
 import metrics
 import math
@@ -103,7 +104,7 @@ def test(path, model_reader, top_k, gpu, strategy):
         elif model_reader.params['model_type'] in ['asc2v', 'aoc2v', 'c2vas']:
           aspect_v = to_one_hot(aspect_id, n_aspect, score)
         elif model_reader.params['model_type'] == 'rasc2v':
-          aspect_v = to_one_hot(xp.random.choice(n_aspect), n_aspect, xp.random.random(1).astype(xp.float32) * 4 + 1) # score range from 1 to 5
+          aspect_v = to_one_hot(np.random.choice(n_aspect), n_aspect, np.random.random(1).astype(np.float32) * 4 + 1) # score range from 1 to 5
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       else:
         raise Exception('Unimplement exception')
@@ -124,6 +125,7 @@ def parse_arguments():
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
   parser.add_argument('--debug', action='store_true', help='Export full result for investigation')
+  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
   parser.set_defaults(debug=False)
   args = parser.parse_args()
   print('')
@@ -136,6 +138,7 @@ def main():
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
+  set_random_seed(args.random_seed, (args.gpu,))
 
   top_k = args.top_k
   recall_at = [int(k) for k in args.recall_at.split(',')]
