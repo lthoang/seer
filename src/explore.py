@@ -81,9 +81,20 @@ def main():
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
       if model_reader.params['model_type'] in ['c2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
-      elif model_reader.params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'rasc2v', 'c2vas']:
-        aspect_id = aspect2index[aspect] if aspect in aspect2index else aspect2index['<UNK>']
-        aspect_v = to_one_hot(aspect_id, max(aspect2index.values()) + 1, score)
+      elif model_reader.params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v', 'c2vas']:
+        aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
+        if rating_as_sentiment:
+          score = float(row['overall'])
+        else:
+          score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        if model_reader.params['model_type'] == 'ac2v':
+          aspect_v = to_one_hot(aspect_id, n_aspect)
+        elif model_reader.params['model_type'] == 'sc2v':
+          aspect_v = [score]
+        elif model_reader.params['model_type'] in ['asc2v', 'aoc2v', 'c2vas']:
+          aspect_v = to_one_hot(aspect_id, n_aspect, score)
+        elif model_reader.params['model_type'] == 'rasc2v':
+          aspect_v = to_one_hot(np.random.choice(n_aspect), n_aspect, np.random.random(1).astype(np.float32) * 4 + 1) # score range from 1 to 5
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
       print(words)
     except EOFError: break
