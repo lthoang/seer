@@ -27,8 +27,11 @@ from data_iterator import *
 def convert(batch, device):
   converted = ()
   if device >= 0:
-    for data in batch:
-      converted = converted + (cuda.to_gpu(data),)
+    if isinstance(batch, tuple):
+      for data in batch:
+        converted = converted + (cuda.to_gpu(data),)
+    else:
+      converted = cuda.to_gpu(batch)
   else:
     converted = batch
   return converted

@@ -29,9 +29,9 @@ class Context2Vec(chainer.Chain):
     self.train = train
     self.drop_ratio = drop_ratio
 
-  def __call__(self, x):
+  def __call__(self, sent):
     self.reset_state()
-    loss = self._calculate_loss(x)
+    loss = self._calculate_loss(sent)
     reporter.report({'loss': loss}, self)
     return loss
 
@@ -83,8 +83,7 @@ class Context2Vec(chainer.Chain):
       sent_y.append(y)
     return sent_y
 
-  def _calculate_loss(self, x):
-    sent = x
+  def _calculate_loss(self, sent):
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
     sent_y = self._contexts_rep(sent_arr)
     sent_x = []

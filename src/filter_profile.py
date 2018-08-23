@@ -16,17 +16,20 @@ def parse_args():
   parser.add_argument('-mc', '--min_coverage_ratio', type=float, default=0.9)
   parser.add_argument('-mu', '--min_user_review_num', type=int, default=1)
   parser.add_argument('-mi', '--min_item_review_num', type=int, default=1)
+  parser.add_argument('-ma', '--min_aspect_review_num', type=int, default=1)
   parser.add_argument('-sf', '--stop_aspect_file', type=str, default='data/stop.aspect')
   parser.add_argument('-so', '--stop_opinion_file', type=str, default='data/stop.opinion')
   return parser.parse_args()
 
-def get_filtered_out_users_and_items(args, profile):
+def get_filtered_out_users_items_aspects(args, profile):
   user_item = profile.groupby(['reviewerID', 'asin', 'unixTimeReview'])['reviewerID', 'asin', 'unixTimeReview'].nunique().drop(columns=['reviewerID', 'asin', 'unixTimeReview']).reset_index()
-  user_review_counts = user_item.groupby(['reviewerID']).count().reset_index()
-  filtered_out_users = list(user_review_counts[(user_review_counts['asin'] < args.min_user_review_num)]['reviewerID'])
-  item_review_counts = user_item.groupby(['asin']).count().reset_index()
-  filtered_out_items = list(item_review_counts[(item_review_counts['reviewerID'] < args.min_item_review_num)]['asin'])
-  return filtered_out_users, filtered_out_items
+  user_review_counts = user_item.groupby(['reviewerID']).size().reset_index(name='count')
+  filtered_out_users = list(user_review_counts[(user_review_counts['count'] < args.min_user_review_num)]['reviewerID'])
+  item_review_counts = user_item.groupby(['asin']).size().reset_index(name='count')
+  filtered_out_items = list(item_review_counts[(item_review_counts['count'] < args.min_item_review_num)]['asin'])
+  aspect_review_counts = profile.groupby(['aspect']).size().reset_index(name='count')
+  filtered_out_aspects = list(aspect_review_counts[(aspect_review_counts['count'] < args.min_aspect_review_num)]['aspect'])
+  return filtered_out_users, filtered_out_items, filtered_out_aspects
 
 def filtering_reviews(args, profile):
   aspect_counts = Counter(list(profile['aspect']))
@@ -68,20 +71,20 @@ def main(args):
   profile_info.write('Min opinion coverage ratio: {}\n'.format(args.min_coverage_ratio))
   profile_info.write('Min number of user reviews: {}\n'.format(args.min_user_review_num))
   profile_info.write('Min number of item reviews: {}\n'.format(args.min_item_review_num))
-
-  filtered_out_users, filtered_out_items = get_filtered_out_users_and_items(args, profile)
+  profile_info.write('Min number of aspects: {}\n'.format(args.min_aspect_review_num))
 
   count = 0
   while True:
-    count += 1
-    print('Filtering iteration #%d' % count)
-    profile = profile[(~profile['reviewerID'].isin(filtered_out_users) & ~profile['asin'].isin(filtered_out_items))] # filter out user & item have less than minimum number of reviews thredhold
-    profile_temp, coveraged_df = filtering_reviews(args, profile)
-    filtered_out_users, filtered_out_items = get_filtered_out_users_and_items(args, profile_temp)
-    if not filtered_out_users and not filtered_out_items:
+    filtered_out_users, filtered_out_items, filtered_out_aspects = get_filtered_out_users_items_aspects(args, profile)
+    if not filtered_out_users and not filtered_out_items and not filtered_out_aspects:
       profile = profile_temp
       coveraged_df.to_csv(os.path.join(args.out, COVERAGE_FILENAME))
       break
+    count += 1
+    print('Filtering iteration #%d' % count)
+    profile = profile[(~profile['reviewerID'].isin(filtered_out_users) & ~profile['asin'].isin(filtered_out_items) & ~profile['aspect'].isin(filtered_out_aspects))] # filter out users, items, and aspects have less than minimum number of reviews thredhold
+    profile_temp, coveraged_df = filtering_reviews(args, profile)
+
   profile.to_csv(os.path.join(args.out, EXPORT_PROFILE_FILENAME), index=False)
 
   profile_info.write('# filtered users: {}\n'.format(len(set(profile['reviewerID']))))
