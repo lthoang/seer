@@ -35,7 +35,7 @@ def main(args):
 
   input_dir = args.indir
   train = pd.read_csv(os.path.join(input_dir, SPLITTED_TRAIN_FILE))
-  # test = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
+  test = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
   users = list(train['reviewerID'])
   items = list(train['asin'])
 
@@ -46,7 +46,7 @@ def main(args):
   user2index = load_dict(os.path.join(args.out, USER_DICT_FILENAME))
 
   export_arff(train, user2index, item2index, os.path.join(args.out, EFM_ARFF_FILENAME))
-  export_arff(pd.DataFrame(), user2index, item2index, os.path.join(args.out, EFM_ARFF_TEST_FILENAME))
+  export_arff(test, user2index, item2index, os.path.join(args.out, EFM_ARFF_TEST_FILENAME))
 
 if __name__ == '__main__':
   main(parse_args())
