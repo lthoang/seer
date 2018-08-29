@@ -22,7 +22,7 @@ def parse_args():
   return parser.parse_args()
 
 def get_filtered_out_users_items_aspects(args, profile):
-  user_item = profile.groupby(['reviewerID', 'asin', 'unixTimeReview'])['reviewerID', 'asin', 'unixTimeReview'].nunique().drop(columns=['reviewerID', 'asin', 'unixTimeReview']).reset_index()
+  user_item = profile.groupby(['reviewerID', 'asin', 'unixReviewTime'])['reviewerID', 'asin', 'unixReviewTime'].nunique().drop(columns=['reviewerID', 'asin', 'unixReviewTime']).reset_index()
   user_review_counts = user_item.groupby(['reviewerID']).size().reset_index(name='count')
   filtered_out_users = list(user_review_counts[(user_review_counts['count'] < args.min_user_review_num)]['reviewerID'])
   item_review_counts = user_item.groupby(['asin']).size().reset_index(name='count')

@@ -27,8 +27,8 @@ def main():
     os.makedirs(splitted_path)
 
   profile = pd.read_csv(args.input)
-  profile['id'] = profile['reviewerID'].map(str) + '-' + profile['asin'].map(str) + '-' + profile['unixTimeReview'].map(str)
-  reviews = profile.groupby(['reviewerID', 'asin', 'unixTimeReview', 'id'])['reviewerID', 'asin', 'unixTimeReview', 'id'].nunique().drop(columns=['reviewerID', 'asin', 'unixTimeReview', 'id']).reset_index().sort_values(by=['reviewerID', 'unixTimeReview'], ascending=False).reset_index(drop=True).reset_index()
+  profile['id'] = profile['reviewerID'].map(str) + '-' + profile['asin'].map(str) + '-' + profile['unixReviewTime'].map(str)
+  reviews = profile.groupby(['reviewerID', 'asin', 'unixReviewTime', 'id'])['reviewerID', 'asin', 'unixReviewTime', 'id'].nunique().drop(columns=['reviewerID', 'asin', 'unixReviewTime', 'id']).reset_index().sort_values(by=['reviewerID', 'unixReviewTime'], ascending=False).reset_index(drop=True).reset_index()
   maxIdx = reviews.groupby(['reviewerID'])['index'].max()
   minIdx = reviews.groupby(['reviewerID'])['index'].min()
   reviews['maxIdx'] = reviews['reviewerID'].map(maxIdx)

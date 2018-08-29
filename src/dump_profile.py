@@ -19,7 +19,7 @@ def parse_args():
   return parser.parse_args()
 
 def export_profile_csv(path, output, sentiment=1):
-  columns = ['reviewerID','asin','overall', 'unixTimeReview', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion','sentence', 'sentence_len', 'sentence_count', 'sentiment']
+  columns = ['reviewerID','asin','overall', 'unixReviewTime', 'aspect_pos', 'aspect', 'opinion_pos', 'opinion','sentence', 'sentence_len', 'sentence_count', 'sentiment']
   df = pd.DataFrame(columns=columns)
   record = {'sentiment': sentiment}
   cur_product = None
@@ -33,8 +33,8 @@ def export_profile_csv(path, output, sentiment=1):
       tokens = line.split('\t')
       if tokens[0] == 'e':
         cur_product = tokens[2].strip()
-        user_id, item_id, rating, unixTimeReview = parse_review_id(cur_product)
-        record.update({'reviewerID': user_id, 'asin': item_id, 'overall': rating, 'unixTimeReview': unixTimeReview})
+        user_id, item_id, rating, unixReviewTime = parse_review_id(cur_product)
+        record.update({'reviewerID': user_id, 'asin': item_id, 'overall': rating, 'unixReviewTime': unixReviewTime})
       elif tokens[0] == 'f':
         cur_aspect = tokens[2].strip()
       elif tokens[0] == 'o':
@@ -50,8 +50,8 @@ def export_profile_csv(path, output, sentiment=1):
 
 def parse_review_id(review_id):
   tokens = review_id.split('-')
-  user_id, item_id, overall_rating, unixTimeReview = tokens[0], tokens[1], tokens[2], tokens[3]
-  return user_id, item_id, overall_rating, unixTimeReview
+  user_id, item_id, overall_rating, unixReviewTime = tokens[0], tokens[1], tokens[2], tokens[3]
+  return user_id, item_id, overall_rating, unixReviewTime
 
 def main(args):
   if not os.path.exists(args.out):
