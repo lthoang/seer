@@ -14,9 +14,14 @@ def parse_args():
 
 def export_review(raw_df, splitted_file, output_file):
   splitted_df = pd.read_csv(splitted_file)
-  raw_df['id'] = raw_df['reviewerID'].map(str) + '-' + raw_df['asin'].map(str)
-  splitted_df['id'] = splitted_df['reviewerID'].map(str) + '-' + splitted_df['asin'].map(str)
+  splitted_df = splitted_df.groupby(['reviewerID', 'asin', 'unixReviewTime', 'aspect'])['sentence_count'].sum().reset_index()
+  splitted_df['aspect_count'] = splitted_df['aspect'].map(str) + ':' + splitted_df['sentence_count'].map(str)
+  splitted_df = splitted_df.groupby(['reviewerID', 'asin', 'unixReviewTime'])['aspect_count'].apply(list).reset_index()
+  splitted_df['aspect_count'] = splitted_df['aspect_count'].apply(lambda x: ' '.join(x))
+  splitted_df['id'] = splitted_df['reviewerID'].map(str) + '-' + splitted_df['asin'].map(str) + '-' + splitted_df['unixReviewTime'].map(str)
+  raw_df['id'] = raw_df['reviewerID'].map(str) + '-' + raw_df['asin'].map(str) + '-' + raw_df['unixReviewTime'].map(str)
   out_df = raw_df[(raw_df['id'].isin(list(splitted_df['id'])))]
+  out_df = out_df.merge(splitted_df[['id', 'aspect_count']], left_on='id', right_on='id')
   out_df.drop(columns=['id']).to_csv(output_file, index=False)
 
 def main(args):
