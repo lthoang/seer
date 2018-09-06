@@ -36,11 +36,6 @@ def main(args):
   input_dir = args.indir
   train = pd.read_csv(os.path.join(input_dir, SPLITTED_TRAIN_FILE))
   test = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
-  users = list(train['reviewerID'])
-  items = list(train['asin'])
-
-  save_dict(users, os.path.join(args.out, USER_DICT_FILENAME))
-  save_dict(items, os.path.join(args.out, ITEM_DICT_FILENAME))
 
   item2index = load_dict(os.path.join(args.out, ITEM_DICT_FILENAME))
   user2index = load_dict(os.path.join(args.out, USER_DICT_FILENAME))

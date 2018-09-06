@@ -46,7 +46,6 @@ def main(args):
   test = test[test['opinion'].isin(list(train['opinion']))] # keep only opinions appear in training data
 
   item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))
-  user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
 
   efm_parser = EfmOutputParser(args.efm_dir)
   mp.Process(target=export_text_completion_data, args=(train, item2index, efm_parser, os.path.join(args.out, TRAIN_FILENAME))).start()

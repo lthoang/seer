@@ -3,7 +3,8 @@ import sys
 import argparse
 import pandas as pd
 from tqdm import tqdm
-from defs import SPLITTED_DIR, SPLITTED_TRAIN_FILE, SPLITTED_VALIDATION_FILE, SPLITTED_TEST_FILE
+from util import save_dict
+from defs import *
 
 SPLITTED_INFO_FILENAME = 'split.info'
 
@@ -63,6 +64,11 @@ def main():
   test.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TEST_FILE), index=False)
   validation.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_VALIDATION_FILE), index=False)
   train.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TRAIN_FILE), index=False)
+
+  # export dictionary: users, items, aspects
+  save_dict(users, os.path.join(args.out, USER_DICT_FILENAME))
+  save_dict(items, os.path.join(args.out, ITEM_DICT_FILENAME))
+  save_dict(aspects, os.path.join(args.out, ASPECT_DICT_FILENAME))
 
 if __name__ == '__main__':
   main()
