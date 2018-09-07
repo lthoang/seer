@@ -48,6 +48,13 @@ class EfmOutputParser():
   def getEstimatedY(self):
     return self.U2.dot(self.V.T)
 
+  def get_predicted_user_aspect_vec(self):
+    estimated_X = self.getEstimatedX()
+    user_aspect = {}
+    for user, user_id in self.user2index.items():
+      user_aspect[user] = estimated_X[user_id]
+    return user_aspect
+
 def parse_args():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', 'indir', type=str, default='data', help='Index directory')

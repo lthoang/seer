@@ -8,14 +8,14 @@ from efm_output_parser import EfmOutputParser
 from defs import *
 from util import *
 from sklearn.metrics.pairwise import cosine_similarity
-
+from nltk.translate.bleu_score import sentence_bleu
 N = 5
 
 def parse_args():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data')
   parser.add_argument('-o', '--out', type=str, default='dist/', help='Ouput directory')
-  parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_exported_result')
+  parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   return parser.parse_args()
 
 def to_aspect_vec(aspect_count, efm_parser):
@@ -30,27 +30,27 @@ def to_aspect_vec(aspect_count, efm_parser):
 def to_aspect_score(count):
   return (1. + (N - 1) * ((2 / (1 + math.exp(-count)) - 1))) if count > 0 else 0.
 
-def get_predicted_user_aspect_vec(efm_parser):
-  estimated_X = efm_parser.getEstimatedX()
-  user_aspect = {}
-  user_dict = efm_parser.user_dict
-  for user in user_dict:
-    user_aspect[user] = estimated_X[user_dict[user]]
-  return user_aspect
-
 def compute_cosine_similarity(x_list, y_list):
   sim = []
-  for x, y in tqdm(zip(x_list, y_list)):
+  for x, y in tqdm(zip(x_list, y_list), desc='compute cosine similarity'):
     sim += [cosine_similarity(x.reshape(1, len(x)), y.reshape(1, len(y))).sum()]
   return pd.Series(sim).values
 
+def compute_bleu(references, hypotheses):
+  '''
+  Compute BLEU score for all reviews pairs.
+  '''
+  bleu_scores = []
+  for reference, hypothesis in tqdm(zip(references, hypotheses), desc='Compute bleu scores'):
+    bleu_scores += [sentence_bleu([reference], hypothesis)]
+  return pd.Series(bleu_scores).values
+
 def main(args):
-  efm_parser = EfmOutputParser(args.efm_dir)
-  user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
+  efm_parser = EfmOutputParser(args.indir, args.efm_dir)
   test_df = pd.read_csv(os.path.join(args.indir, REVIEW_TEST_FILE))
-  test_df['user_id'] = test_df['reviewerID'].map(user2index)
-  user_aspect = get_predicted_user_aspect_vec(efm_parser)
-  test_df['predict_aspect_vec'] = test_df['user_id'].map(str).map(user_aspect)
+  # test_df['user_id'] = test_df['reviewerID'].map(efm_parser.user2index)
+  user_aspect = efm_parser.get_predicted_user_aspect_vec()
+  test_df['predict_aspect_vec'] = test_df['reviewerID'].map(str).map(user_aspect)
   test_df['gt_aspect_vec'] = test_df['aspect_count'].apply(lambda x: to_aspect_vec(x, efm_parser))
   train_df = pd.read_csv(os.path.join(args.indir, REVIEW_TRAIN_FILE))
   train_df = train_df.add_suffix('_train')
@@ -67,7 +67,8 @@ def main(args):
   merged_df['minIdx'] = merged_df['id'].map(merged_df.groupby(['id'])['index'].min())
   merged_df['rank_predict'] = merged_df['index'].map(int) - merged_df['minIdx'].map(int) + 1
   merged_df = merged_df.drop(columns=['index', 'minIdx'])
-  merged_df[['id', 'asin', 'reviewerID', 'reviewerID_train', 'overall', 'overall_train', 'aspect_count', 'aspect_count_train', 'cosine_sim_gt', 'rank_gt', 'cosine_sim_predict', 'rank_predict', 'reviewText', 'reviewText_train', 'summary', 'summary_train']].to_csv(os.path.join(args.out, REVIEW_DIR, 'review.sim.csv'), index=False)
+  merged_df['bleu'] = compute_bleu(list(merged_df['reviewText_train']), list(merged_df['reviewText']))
+  merged_df[['id', 'asin', 'reviewerID', 'reviewerID_train', 'overall', 'overall_train', 'aspect_count', 'aspect_count_train', 'cosine_sim_gt', 'rank_gt', 'cosine_sim_predict', 'rank_predict', 'bleu', 'reviewText', 'reviewText_train', 'summary', 'summary_train']].to_csv(os.path.join(args.out, REVIEW_DIR, 'review.sim.csv'), index=False)
 
 if __name__ == '__main__':
   main(parse_args())
