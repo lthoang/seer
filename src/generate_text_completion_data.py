@@ -26,10 +26,9 @@ def export_text_completion_data(profile, efm_parser, path):
     for aspect, aspect_id in aspect2index.items():
       item_aspect['{}-{}'.format(item, aspect)] = estimated_Y[item_id, aspect_id]
   df = profile
-  df['item_id'] = df['asin'].map(item2index)
-  df['item-aspect'] = df['item_id'].map(str) + '-' + df['aspect'].map(str)
+  df['item-aspect'] = df['asin'].map(str) + '-' + df['aspect'].map(str)
   df['score'] = df['item-aspect'].map(item_aspect)
-  df = df.drop(columns=['item-aspect', 'item_id'])
+  df = df.drop(columns=['item-aspect'])
   df.to_csv(path, index=False)
   print('Done export sentires data to', path)
 
