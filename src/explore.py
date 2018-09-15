@@ -11,6 +11,8 @@ from model_reader import ModelReader
 from eval_text_completion import predict_top_k
 from util import to_one_hot
 from defs import Toks
+from nltk.corpus import wordnet as wn
+from itertools import chain
 
 class ParseException(Exception):
   def __init__(self, str):
@@ -46,47 +48,67 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
-  parser.add_argument('-k', '--top_k', type=int, default=5)
+  parser.add_argument('-k', '--top_k', type=int, default=100)
+  parser.add_argument('-n', '--top_n_to_show', type=int, default=5)
+  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
   args = parser.parse_args()
   print('')
   return args
 
-def main():
-  args = parse_arguments()
+def main(args):
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
   xp = cuda.cupy if args.gpu >= 0 else np
 
   top_k = args.top_k
+  top_n = args.top_n_to_show
 
   model_reader = ModelReader(args.model, args.gpu)
   w = model_reader.w
   word2index = model_reader.word2index
   index2word = model_reader.index2word
   aspect2index = model_reader.aspect2index
+  n_aspect = max(aspect2index.values()) + 1
   opinion2index = model_reader.opinion2index
   model = model_reader.model
-  candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
-  w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
-  index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
 
+  strategy = args.strategy
   while True:
+    candidate2wordindex = {o: word2index[o] for o in opinion2index.keys() if o in word2index}
+    w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
+    index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
     try:
       line = six.moves.input('>> ')
       sentence, sentence_len, score, opinion_pos, opinion, aspect_pos, aspect = parse_line(line)
       if opinion == None or aspect == None:
         raise ParseException("Can't find opinion or aspect in the sentence")
-      target_words = [opinion]
+      aspect2eval = {}
+
+      if strategy in ['aspect-opinion', 'aspect-opinion-synonym']:
+        if aspect not in aspect2eval:
+          candidates = model_reader.aspect_opinions[aspect] if aspect in aspect2index else ['<UNK>']
+          candidate2wordindex = {o: word2index[o] for o in candidates if o in word2index}
+          w_opion2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
+          index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
+          aspect2eval[aspect] = {'w_opinion2index': w_opion2index, 'index2candidate': index2candidate}
+        else:
+          w_opion2index = aspect2eval[aspect]['w_opinion2index']
+          index2candidate = aspect2eval[aspect]['index2candidate']
+      opinion2eval = {}
+      if strategy in ['word', 'aspect-opinion']:
+        target_words = [opinion]
+      elif strategy in ['synonym', 'aspect-opinion-synonym']:
+        if opinion not in opinion2eval:
+          target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
+          opinion2eval[opinion] = target_words
+        else:
+          target_words = opinion2eval[opinion]
       sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
       if model_reader.params['model_type'] in ['c2v']:
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos), target_words, w_opion2index, index2candidate, model, top_k)
       elif model_reader.params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v', 'c2vas']:
-        aspect_id = aspect2index[row['aspect']] if row['aspect'] in aspect2index else aspect2index['<UNK>']
-        if rating_as_sentiment:
-          score = float(row['overall'])
-        else:
-          score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        aspect_id = aspect2index[aspect] if aspect in aspect2index else aspect2index['<UNK>']
         if model_reader.params['model_type'] == 'ac2v':
           aspect_v = to_one_hot(aspect_id, n_aspect)
         elif model_reader.params['model_type'] == 'sc2v':
@@ -96,7 +118,7 @@ def main():
         elif model_reader.params['model_type'] == 'rasc2v':
           aspect_v = to_one_hot(np.random.choice(n_aspect), n_aspect, np.random.random(1).astype(np.float32) * 4 + 1) # score range from 1 to 5
         words, sim_scores, rank = predict_top_k((sentence_v, opinion_pos, aspect_v), target_words, w_opion2index, index2candidate, model, top_k)
-      print(words)
+      print(words[0:top_n], rank)
     except EOFError: break
     except ParseException as e:
       print('ParseExcepption: {}'.format(e))
@@ -108,4 +130,4 @@ def main():
       traceback.print_exception(exc_type, exc_value, exc_traceback, limit=2, file=sys.stdout)
 
 if __name__ == '__main__':
-  main()
+  main(parse_arguments())
