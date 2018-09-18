@@ -14,6 +14,17 @@ from defs import Toks
 from nltk.corpus import wordnet as wn
 from itertools import chain
 
+def parse_arguments():
+  parser = argparse.ArgumentParser()
+  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
+  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
+  parser.add_argument('-k', '--top_k', type=int, default=100)
+  parser.add_argument('-n', '--top_n_to_show', type=int, default=5)
+  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
+  args = parser.parse_args()
+  print('')
+  return args
+
 class ParseException(Exception):
   def __init__(self, str):
     super(ParseException, self).__init__(str)
@@ -43,17 +54,6 @@ def parse_line(line):
   sentence_len = len(tokens)
   sentence = ' '.join(tokens)
   return sentence, sentence_len, score, opinion_pos, opinion, aspect_pos, aspect
-
-def parse_arguments():
-  parser = argparse.ArgumentParser()
-  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
-  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
-  parser.add_argument('-k', '--top_k', type=int, default=100)
-  parser.add_argument('-n', '--top_n_to_show', type=int, default=5)
-  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
-  args = parser.parse_args()
-  print('')
-  return args
 
 def main(args):
   if args.gpu >= 0:

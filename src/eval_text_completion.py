@@ -14,6 +14,20 @@ from util import to_one_hot, flatten_json, dict_to_csv, dump_json
 from nltk.corpus import wordnet as wn
 from itertools import chain
 
+def parse_arguments():
+  parser = argparse.ArgumentParser()
+  parser.add_argument('-i', '--input', default='data/text_completion/test.csv', help='Input data file')
+  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
+  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
+  parser.add_argument('-o', '--out', default='result', help='Output result directory')
+  parser.add_argument('-k', '--top_k', default=100, type=int)
+  parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
+  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
+  parser.add_argument('--debug', action='store_true', help='Export full result for investigation')
+  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
+  parser.set_defaults(debug=False)
+  return parser.parse_args()
+
 def predict_top_k(x, target_words, w, index2word, model, top_k=10):
   rank = -1
   words = []
@@ -114,25 +128,7 @@ def test(path, model_reader, top_k, gpu, strategy):
       full_results['rank'].append(rank)
   return rankings, full_results
 
-
-def parse_arguments():
-  parser = argparse.ArgumentParser()
-  parser.add_argument('-i', '--input', default='data/text_completion/test.csv', help='Input data file')
-  parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
-  parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
-  parser.add_argument('-o', '--out', default='result', help='Output result directory')
-  parser.add_argument('-k', '--top_k', default=100, type=int)
-  parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
-  parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym'])
-  parser.add_argument('--debug', action='store_true', help='Export full result for investigation')
-  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
-  parser.set_defaults(debug=False)
-  args = parser.parse_args()
-  print('')
-  return args
-
-def main():
-  args = parse_arguments()
+def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
   if args.gpu >= 0:
@@ -157,4 +153,4 @@ def main():
   dict_to_csv(results, os.path.join(args.out, RESULT_FILENAME))
 
 if __name__ == '__main__':
-  main()
+  main(parse_arguments())

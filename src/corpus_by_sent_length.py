@@ -28,7 +28,7 @@ def main(args):
   df = df[df['sentence_len'] <= max_sent_len]
 
   sentence_lens = set(df['sentence_len'])
-  for l in sentence_lens:
+  for l in tqdm(sentence_lens):
     df_l = df[df['sentence_len'] == l]
     df_l.to_csv(os.path.join(corpus_dir, 'sent.{}'.format(l)), index=False)
 

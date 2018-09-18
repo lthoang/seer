@@ -13,6 +13,7 @@ def parse_args():
   return parser.parse_args()
 
 def export_review(raw_df, splitted_file, output_file):
+  print('Started exporting review to %s' % output_file)
   splitted_df = pd.read_csv(splitted_file)
   splitted_df = splitted_df.groupby(['reviewerID', 'asin', 'unixReviewTime', 'aspect'])['sentence_count'].sum().reset_index()
   splitted_df['aspect_count'] = splitted_df['aspect'].map(str) + ':' + splitted_df['sentence_count'].map(str)
@@ -23,6 +24,7 @@ def export_review(raw_df, splitted_file, output_file):
   out_df = raw_df[(raw_df['id'].isin(list(splitted_df['id'])))]
   out_df = out_df.merge(splitted_df[['id', 'aspect_count']], left_on='id', right_on='id')
   out_df.drop(columns=['id']).to_csv(output_file, index=False)
+  print('Done exporting review to %s' % output_file)
 
 def main(args):
   review_path = os.path.join(args.out, REVIEW_DIR)
