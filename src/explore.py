@@ -1,3 +1,4 @@
+import pdb
 import sys
 import re
 import six
@@ -55,6 +56,21 @@ def parse_line(line):
   sentence = ' '.join(tokens)
   return sentence, sentence_len, score, opinion_pos, opinion, aspect_pos, aspect
 
+def getSimilarWords(words, w, word2index, index2word, k=5):
+  similarsByWord = {}
+  for word in words:
+    word_index = word2index[word] if word in word2index else word2index['<UNK>']
+    similarity = w.dot(w[word_index])
+    count = 0
+    similarsByWord[word] = []
+    for i in (-similarity).argsort():
+      i = int(i)
+      if i == word_index: continue
+      similarsByWord[word] += [index2word[i]]
+      count += 1
+      if count == k: break
+  return similarsByWord
+
 def main(args):
   if args.gpu >= 0:
     cuda.check_cuda_available()
@@ -72,6 +88,10 @@ def main(args):
   n_aspect = max(aspect2index.values()) + 1
   opinion2index = model_reader.opinion2index
   model = model_reader.model
+
+  similarsByWord = getSimilarWords(opinion2index.keys(), w, word2index, index2word, 5)
+  print(similarsByWord)
+  pdb.set_trace()
 
   strategy = args.strategy
   while True:
