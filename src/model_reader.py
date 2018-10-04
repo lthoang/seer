@@ -13,7 +13,8 @@ class ModelReader():
     self.gpu = gpu
     self.xp = cuda.cupy if gpu >= 0 else np
     self.params = self.read_config_file(config_file)
-    self.w, self.word2index, self.index2word, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
+    self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
+    self.index2word = {v:k for k,v in self.word2index.items()}
 
   def read_config_file(self, filename):
     params = {}
@@ -45,7 +46,6 @@ class ModelReader():
     aspect2index = load_dict(aspect_file)
     opinion2index = load_dict(opinion_file)
     aspect_opinions = load_json(aspect_opinions_file)
-    index2word = {v:k for k,v in word2index.items()}
 
     n_vocab = max(word2index.values()) + 1
     n_aspect = 1 if params['model_type'] == 'sc2v' else max(aspect2index.values()) + 1
@@ -61,4 +61,4 @@ class ModelReader():
       model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
-    return w, word2index, index2word, aspect2index, opinion2index, aspect_opinions, model
+    return w, word2index, aspect2index, opinion2index, aspect_opinions, model

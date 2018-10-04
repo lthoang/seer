@@ -1,6 +1,6 @@
 import os
 
-class Toks():   
+class Toks():
   UNK = 0
   BOS = 1 #beginning of sentence
   EOS = 2 #end of sentence
