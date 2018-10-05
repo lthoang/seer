@@ -119,7 +119,7 @@ def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
   if model_reader.params['model_type'] in ['c2v']:
     x = (sentence_v, opinion_pos)
   else:
-    aspect_id = aspect2index[aspect if aspect in aspect2index else aspect2index['<UNK>']]
+    aspect_id = aspect2index[aspect if aspect in aspect2index else '<UNK>']
     if model_reader.params['model_type'] in ['ac2v']:
       aspect_v = to_one_hot(aspect_id, n_aspect, 1)
     elif model_reader.params['model_type'] in ['sc2v']:
