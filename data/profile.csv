@@ -1,4 +1,4 @@
-reviewerID,asin,overall,unixTimeReview,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment
 AA1HRBH9YVQTP,B0071OSXYS,4,1,12,download,14,latest,simply google this make/model and go to the manufacturer 's website to download the latest compatible drivers,17,1,1
 A1DIF19XK0W1UP,B0071OSXYS,5,1,6,downloaded,8,latest,windows 7 x64 and x32 automatically downloaded the latest prolific drivers,11,1,1
 A1DIF19XK0W1UP,B0071OSXYS,5,1,4,shipping,2,free,00 and free prime shipping this is a great bargain,10,1,1

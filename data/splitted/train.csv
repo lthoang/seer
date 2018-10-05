@@ -1,4 +1,4 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixTimeReview
+asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime
 B0071OSXYS,purchase,8,worthless,7,1,A2MU0SHYXF5F0J,it has turned out to be a worthless purchase,1,9,1,1
 B0071OSXYS,drivers,4,correct,3,1,A2MU0SHYXF5F0J,i have the correct drivers,1,5,1,1
 B0071OSXYS,connectors,13,serial,12,5,A122AKO8MJ38K6,because some of their older cables / software still require 9 pin serial connectors,1,14,1,1
