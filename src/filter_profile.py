@@ -14,8 +14,8 @@ def parse_args():
   parser.add_argument('-i', '--input', type=str, default='dist/profile.dump.csv', help='Dump profile file')
   parser.add_argument('-o', '--out', type=str, default='dist/', help='Ouput directory')
   parser.add_argument('-mc', '--min_coverage_ratio', type=float, default=0.9)
-  parser.add_argument('-mu', '--min_user_review_num', type=int, default=1)
-  parser.add_argument('-mi', '--min_item_review_num', type=int, default=1)
+  parser.add_argument('-mu', '--min_user_review_num', type=int, default=5)
+  parser.add_argument('-mi', '--min_item_review_num', type=int, default=5)
   parser.add_argument('-ma', '--min_aspect_review_num', type=int, default=1)
   parser.add_argument('-sf', '--stop_aspect_file', type=str, default='data/stop.aspect')
   parser.add_argument('-so', '--stop_opinion_file', type=str, default='data/stop.opinion')
@@ -76,7 +76,7 @@ def main(args):
   count = 0
   while True:
     filtered_out_users, filtered_out_items, filtered_out_aspects = get_filtered_out_users_items_aspects(args, profile)
-    if not filtered_out_users and not filtered_out_items and not filtered_out_aspects:
+    if count > 0 and not filtered_out_users and not filtered_out_items and not filtered_out_aspects:
       profile = profile_temp
       coveraged_df.to_csv(os.path.join(args.out, COVERAGE_FILENAME))
       break
