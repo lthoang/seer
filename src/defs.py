@@ -24,6 +24,7 @@ REVIEW_TEST_FILE = os.path.join(REVIEW_DIR, TEST_FILENAME)
 USER_DICT_FILENAME = 'user.dic'
 ITEM_DICT_FILENAME = 'item.dic'
 ASPECT_DICT_FILENAME = 'aspect.dic'
+OPINION_DICT_FILENAME = 'opinion.idc'
 EFM_ARFF_FILENAME = 'efm.arff'
 EFM_ARFF_TEST_FILENAME = 'efm.test.arff'
 SENT_COUNTS_FILENAME = 's_counts'

@@ -65,10 +65,12 @@ def main():
   validation.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_VALIDATION_FILE), index=False)
   train.drop(columns=['id']).to_csv(os.path.join(args.out, SPLITTED_TRAIN_FILE), index=False)
 
-  # export dictionary: users, items, aspects
+  # export dictionary: users, items, aspects, opinions
   save_dict(users, os.path.join(args.out, USER_DICT_FILENAME))
   save_dict(items, os.path.join(args.out, ITEM_DICT_FILENAME))
   save_dict(aspects, os.path.join(args.out, ASPECT_DICT_FILENAME))
+  save_dict(opinions, os.path.join(args.out, OPINION_DICT_FILENAME))
+  print('Done')
 
 if __name__ == '__main__':
   main()

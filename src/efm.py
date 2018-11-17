@@ -3,7 +3,7 @@ import sys
 import argparse
 import numpy as np
 from math import exp
-from util import load_dict
+from util import load_dict, export_dense_matrix, export_spare_matrix
 from defs import *
 
 np.seterr(divide='ignore', invalid='ignore')
@@ -165,24 +165,6 @@ def get_masked(M):
   All non-zeros elements will equal to 1
   '''
   return M / M
-
-def export_spare_matrix(M, path, sep='\t'):
-  assert len(M.shape) == 2
-  (d1, d2) = M.shape
-  with open(path, 'w') as f:
-    f.write('{}\t{}\t{}\n'.format(d1, d2, np.count_nonzero(M)))
-    for i in range(d1):
-      for j in range(d2):
-        if M[i, j] != 0:
-          f.write('{}\t{}\t{}\n'.format(i, j, M[i, j]))
-
-def export_dense_matrix(M, path):
-  assert len(M.shape) == 2
-  (d1, d2) = M.shape
-  with open(path, 'w') as f:
-    f.write('Dimension: {} x {}\n'.format(d1,d2))
-    for i in range(d1):
-      f.write('[{}]\n'.format('\t'.join([str(j) for j in M[i]])))
 
 def main(args):
   N = args.rating_scale

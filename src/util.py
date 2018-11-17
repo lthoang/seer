@@ -5,7 +5,6 @@ import numpy as np
 from collections import Counter
 from nltk.tokenize import word_tokenize
 from nltk.stem.porter import PorterStemmer
-from tqdm import tqdm
 import csv
 import json
 
@@ -33,14 +32,14 @@ def unique(sequence):
 
 def to_dict(values):
   value2index = {}
-  for i, item in tqdm(enumerate(unique(values)), desc='Converting to dict'):
+  for i, item in enumerate(unique(values)):
     value2index[item] = i
   return value2index
 
 def save_dict(values, path):
   value2index = {}
   with open(path, 'w') as f:
-    for i, item in tqdm(enumerate(unique(values)), desc='Saving dict {}'.format(path)):
+    for i, item in enumerate(unique(values)):
       value2index[item] = i
       f.write('%s %d\n' % (item, i))
   return value2index
@@ -48,7 +47,7 @@ def save_dict(values, path):
 def load_dict(path, sep=None):
   dic = {}
   with open(path, 'r') as f:
-    for line in tqdm(f, desc='Loading dict {}'.format(path)):
+    for line in f:
       try:
         [item, index] = line.split(sep)
         dic[item] = int(index)
@@ -59,14 +58,14 @@ def load_dict(path, sep=None):
 def save_count(values, path):
   counts = Counter(values)
   with open(path, 'w') as f:
-    for w, count in tqdm(counts.most_common(), desc='Saving count {}'.format(path)):
+    for w, count in counts.most_common():
       f.write('%s %d\n' % (w, count))
   return counts
 
 def load_count(path, sep=None):
   counts = Counter()
   with open(path, 'r') as f:
-    for line in tqdm(f, desc='Loading count {}'.format(path)):
+    for line in f:
       try:
         [w, count] = line.strip().split(sep)
         counts[w] = int(count)
@@ -133,3 +132,48 @@ def dump_json(json_content, path):
 def load_json(path):
   with open(path, 'r') as f:
     return json.load(f)
+
+def export_spare_matrix(M, path, sep='\t'):
+  assert len(M.shape) == 2
+  (d1, d2) = M.shape
+  with open(path, 'w') as f:
+    f.write('{}\t{}\t{}\n'.format(d1, d2, np.count_nonzero(M)))
+    for i in range(d1):
+      for j in range(d2):
+        if M[i, j] != 0:
+          f.write('{}\t{}\t{}\n'.format(i, j, M[i, j]))
+
+def export_dense_matrix(M, path):
+  assert len(M.shape) == 2
+  (d1, d2) = M.shape
+  with open(path, 'w') as f:
+    f.write('Dimension: {} x {}\n'.format(d1,d2))
+    for i in range(d1):
+      f.write('[{}]\n'.format('\t'.join([str(j) for j in M[i]])))
+
+def load_sparse_matrix(path):
+  with open(path, 'r') as f:
+    line = f.readline()
+    tokens = line.strip().split()
+    assert len(tokens) == 3
+    r, c, n = int(tokens[0]), int(tokens[1]), int(tokens[2])
+    matrix = np.zeros((r, c))
+    for i in range(n):
+      line = f.readline()
+      tokens = line.strip().split()
+      assert len(tokens) == 3
+      matrix[int(tokens[0])][int(tokens[1])] = float(tokens[2])
+  return matrix
+
+def load_dense_matrix(path):
+  result = []
+  with open(path, 'r') as f:
+    tokens = f.readline().split(':')[1].split('x')
+    assert len(tokens) == 2
+    r, c = int(tokens[0]), int(tokens[1])
+    for i in range(r):
+      tokens = f.readline().strip()[1:-1].split()
+      assert len(tokens) == c
+      values = [float(v) for v in tokens]
+      result.append(values)
+  return np.array(result)

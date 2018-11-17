@@ -3,7 +3,7 @@ from tqdm import tqdm
 import json
 import argparse
 import numpy as np
-from util import load_dict
+from util import load_dict, load_dense_matrix, load_sparse_matrix
 from defs import *
 
 class EfmOutputParser():
@@ -11,36 +11,13 @@ class EfmOutputParser():
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
     self.aspect2index = load_dict(os.path.join(index_path, ASPECT_DICT_FILENAME))
-    self.X = self.load_sparse_matrix(os.path.join(efm_path, 'X'))
-    self.Y = self.load_sparse_matrix(os.path.join(efm_path, 'Y'))
-    self.U1 = self.load_dense_matrix(os.path.join(efm_path, 'U1'))
-    self.U2 = self.load_dense_matrix(os.path.join(efm_path, 'U2'))
-    self.H1 = self.load_dense_matrix(os.path.join(efm_path, 'H1'))
-    self.H2 = self.load_dense_matrix(os.path.join(efm_path, 'H2'))
-    self.V = self.load_dense_matrix(os.path.join(efm_path, 'V'))
-
-  def load_sparse_matrix(self, path):
-    with open(path, 'r') as f:
-      line = f.readline()
-      tokens = line.strip().split()
-      r, c, n = int(tokens[0]), int(tokens[1]), int(tokens[2])
-      matrix = np.zeros((r, c))
-      for i in range(n):
-        line = f.readline()
-        tokens = line.strip().split()
-        matrix[int(tokens[0])][int(tokens[1])] = float(tokens[2])
-      return matrix
-
-  def load_dense_matrix(self, path):
-    result = []
-    with open(path, 'r') as f:
-      tokens = f.readline().split(':')[1].split('x')
-      r, c = int(tokens[0]), int(tokens[1])
-      for i in tqdm(range(r), desc=path):
-        tokens = f.readline().strip()[1:-1].split()
-        values = [float(v) for v in tokens]
-        result.append(values)
-      return np.array(result)
+    self.X = load_sparse_matrix(os.path.join(efm_path, 'X'))
+    self.Y = load_sparse_matrix(os.path.join(efm_path, 'Y'))
+    self.U1 = load_dense_matrix(os.path.join(efm_path, 'U1'))
+    self.U2 = load_dense_matrix(os.path.join(efm_path, 'U2'))
+    self.H1 = load_dense_matrix(os.path.join(efm_path, 'H1'))
+    self.H2 = load_dense_matrix(os.path.join(efm_path, 'H2'))
+    self.V = load_dense_matrix(os.path.join(efm_path, 'V'))
 
   def getEstimatedX(self):
     return self.U1.dot(self.V.T)
