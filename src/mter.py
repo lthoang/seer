@@ -1,0 +1,325 @@
+import argparse
+import autograd.numpy as np
+from autograd import grad
+import random
+from tqdm import tqdm
+
+debug = False
+
+def parse_arguments():
+  parser = argparse.ArgumentParser()
+  parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
+  parser.add_argument('-o', '--out', type=str, default='dist/mter_result', help='Ouput directory')
+  parser.add_argument('--debug', action='store_true', help='Debuging mode, print out intermediate results')
+  return parser.parse_args()
+
+cases = {
+  1: {'HA': 'Ma, Nb -> MNab', 'HAT': 'MNab, Oab -> MNO', 'HA_sub': 'a, b -> ab', 'HAT_sub': 'ab, ab -> ','HAT_fea': 'ab,Oab -> O'},
+  2: {'HA': 'Ma, Nab -> MNb', 'HAT': 'MNb, Ob -> MNO', 'HA_sub': 'a, ab -> b', 'HAT_sub': 'b, b -> ','HAT_fea': 'b,Ob -> O'},
+  3: {'HA': 'Mab, Na -> MNb', 'HAT': 'MNb, Ob -> MNO', 'HA_sub': 'ab, a -> b', 'HAT_sub': 'b, b -> ','HAT_fea': 'b,Ob -> O'},
+  4: {'HA': 'Ma, Na -> MNa', 'HAT': 'MNa, Oa -> MNO', 'HA_sub': 'a, a -> a', 'HAT_sub': 'a, a -> ','HAT_fea': 'a,Oa -> O'},
+  5: {'H': 'abc, Ma -> Mbc', 'HA': 'Mbc, Nb -> MNc', 'HAT': 'MNc, Oc -> MNO', 'H_sub': 'abc, a -> bc', 'HA_sub': 'bc, b -> c', 'HAT_sub': 'c, c -> ', 'HA_fea': 'bc, b -> c', 'HAT_fea': 'c,Oc -> O'}
+}
+
+def multi_sps_case(G,H,A,T,case,index):
+  tensor_value1 = np.einsum(cases[case]['H_sub'], G, H[index[0]])
+  tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1, A[index[1]])
+  return np.einsum(cases[case]['HAT_sub'], tensor_value2, T[index[2]])
+
+def multi_sps_feature_case(G,H,A,T,case,index):
+  tensor_value1 = np.einsum(cases[case]['H_sub'], G, H[index[0]])
+  tensor_value2 = np.einsum(cases[case]['HA_fea'], tensor_value1, A[index[1]])
+  return np.einsum(cases[case]['HAT_fea'], tensor_value2, T)
+
+def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2, sps_tensor_useritemf, sps_tensor_userwordf, sps_tensor_itemwordf, 
+              element_list_useritemf, element_list_userwordf, element_list_itemwordf, overall_rating_matrix, 
+              I_num, F_num, U0_dim, U1_dim, U2_dim, I0_dim, I1_dim, I2_dim, F0_dim, F1_dim, F2_dim, F3_dim, W0_dim,W1_dim,W2_dim, lmd_BPR, case):
+
+  error_square1 = 0 
+  error_square2 = 0
+  error_square3 = 0
+  error_BPR = 0
+  element_num_iter = 300
+  BPR_pair_num = 100
+  lmd_reg = 0.05
+
+  #loss of item/feature recommendation task
+  for kkk in range(element_num_iter):
+    [key] = random.sample(element_list_useritemf,1)
+    index = key[1:-1].split(',')
+    for i in range(3):
+      index[i] = int(index[i])
+
+    tensor_value1 = np.einsum(cases[case]['H_sub'], G1[0:U0_dim], U0[index[0]]) + np.einsum(cases[case]['H_sub'], G1[U0_dim:(U0_dim+U1_dim)], U1[index[0]])
+    tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:I0_dim], I0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[I0_dim:(I0_dim+I1_dim)], I1[index[1]])
+    tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:F0_dim], F0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[F0_dim:(F0_dim+F1_dim)], F1[index[2]])
+    error_square1 += (tensor_value - sps_tensor_useritemf[key])**2
+  error_square1 = error_square1/element_num_iter
+
+  for sss in range(BPR_pair_num):
+    [key] = random.sample(element_list_useritemf,1)
+    index = key[1:-1].split(',')
+    user = int(index[0])
+    user_item_vector = overall_rating_matrix[user,:]
+    item_i = int(index[1])
+    item_j = int(I_num*random.random())
+
+    if user_item_vector[item_i] < user_item_vector[item_j]:
+      tmp = item_i
+      item_i = item_j
+      item_j = tmp
+    if user_item_vector[item_i] == user_item_vector[item_j]:
+      current_error2 = 0
+    else:
+      '''
+      U = np.append(U0[user],U1[user])
+      I_i = np.append(I0[item_i],I1[item_i])
+      I_j = np.append(I0[item_j],I1[item_j])
+      '''
+      tensor_value1 = np.einsum(cases[case]['H_sub'], G1[0:U0_dim], U0[user]) + np.einsum(cases[case]['H_sub'], G1[U0_dim:(U0_dim+U1_dim)], U1[user])
+      tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:I0_dim], I0[item_i]-I0[item_j]) + np.einsum(cases[case]['HA_sub'], tensor_value1[I0_dim:(I0_dim+I1_dim)], I1[item_i]-I1[item_j])
+      over_diff = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:F0_dim], F0[F_num]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[F0_dim:(F0_dim+F1_dim)], F1[F_num])
+      current_error2 = np.log(1/(1+np.exp(0 - over_diff)))
+    error_BPR += current_error2
+  error_BPR = error_BPR/BPR_pair_num
+
+  #loss of word recommendation task
+  for kkk in range(element_num_iter):
+    [key] = random.sample(element_list_userwordf,1)
+    index = key[1:-1].split(',')
+    #U = np.zeros(U0_dim + U1_dim)
+    for i in range(3):
+      index[i] = int(index[i])
+    tensor_value1 = np.einsum(cases[case]['H_sub'], G2[0:U0_dim], U0[index[0]]) + np.einsum(cases[case]['H_sub'], G2[U0_dim:(U0_dim+U2_dim)], U2[index[0]])
+    tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:F0_dim], F0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[F0_dim:(F0_dim+F2_dim)], F2[index[1]])
+    tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:W0_dim], W0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[W0_dim:(W0_dim+W1_dim)],W1[index[2]])
+    error_square2 += (tensor_value - sps_tensor_userwordf[key])**2
+  error_square2 = error_square2/element_num_iter
+
+  for kkk in range(element_num_iter):
+    [key] = random.sample(element_list_itemwordf,1)
+    index = key[1:-1].split(',')
+    #I = np.zeros(I0_dim + I2_dim)
+    for i in range(3):
+      index[i] = int(index[i])
+    tensor_value1 = np.einsum(cases[case]['H_sub'], G3[0:I0_dim], I0[index[0]]) + np.einsum(cases[case]['H_sub'], G3[I0_dim:(I0_dim+I2_dim)], I2[index[0]])
+    tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:F0_dim], F0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[F0_dim:(F0_dim+F3_dim)], F3[index[1]])
+    tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:W0_dim], W0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[W0_dim:(W0_dim+W2_dim)],W2[index[2]])
+    error_square3 += (tensor_value - sps_tensor_itemwordf[key])**2
+  error_square3 = error_square3/element_num_iter
+
+  error_reg = 0
+
+  error = G1.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  error = G2.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  error = G3.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  error = U0.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  #error = U1.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  #error = U2.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  error = I0.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  #error = I1.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  #error = I2.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  error = F0.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  #error = F1.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  #error = F2.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  #error = F3.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  error = W0.flatten()
+  error_reg += np.sqrt((error ** 2).mean())
+  #error = W1.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  #error = W2.flatten()
+  #error_reg += np.sqrt((error ** 2).mean())
+  if debug:
+    print('Least square1:', error_square1)
+    print('Least square2:', error_square2)  
+    print('Least square3:', error_square3) 
+    print('BPR:', error_BPR)
+    print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
+  #return error1
+  return error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR + lmd_reg*error_reg
+
+class Mter():
+
+  def __init__(self, user2index, item2index, aspect2index, opinion2index, U0_dim=15, U1_dim=0, U2_dim=0, I0_dim=15, I1_dim=0, I2_dim=0, F0_dim=10, F1_dim=0, F2_dim=0, F3_dim=0, W0_dim=12, W1_dim=0, W2_dim=0, lambdaBPR=100, case=5, random_seed=0, eps=1e-8): # init params for model
+    # G1,G2,G3,U0,U1,U2,I0,I1,I2,F0,F1,F2,F3,W0,W1,W2
+    self.U0_dim, self.U1_dim, self.U2_dim, self.I0_dim, self.I1_dim, self.I2_dim, self.F0_dim, self.F1_dim, self.F2_dim, self.F3_dim, self.W0_dim, self.W1_dim, self.W2_dim, self.lambdaBPR, self.case = U0_dim, U1_dim, U2_dim, I0_dim, I1_dim, I2_dim, F0_dim, F1_dim, F2_dim, F3_dim, W0_dim, W1_dim, W2_dim, lambdaBPR, case
+    self.eps = eps
+    self.G1 = None
+    self.G2 = None
+    self.G3 = None
+    self.U0 = None
+    self.U1 = None
+    self.U2 = None
+    self.I0 = None
+    self.I1 = None
+    self.I2 = None
+    self.F0 = None
+    self.F1 = None
+    self.F2 = None
+    self.F3 = None
+    self.W0 = None
+    self.W1 = None
+    self.W2 = None
+    self.U_num = max(user2index.values()) + 1
+    self.I_num = max(item2index.values()) + 1
+    self.F_num = max(aspect2index.values()) + 1
+    self.F_num_1more = self.F_num + 1
+    self.W_num = max(opinion2index.values()) + 1
+    self.reset_all()
+
+  def reset_all(self):
+    G1_dim_initial = (self.U0_dim+self.U1_dim, self.I0_dim+self.I1_dim, self.F0_dim+self.F1_dim)
+    G2_dim_initial = (self.U0_dim+self.U2_dim, self.F0_dim+self.F2_dim, self.W0_dim+self.W1_dim)
+    G3_dim_initial = (self.I0_dim+self.I2_dim, self.F0_dim+self.F3_dim, self.W0_dim+self.W2_dim)
+    U0_dim_initial = (self.U_num, self.U0_dim)
+    U1_dim_initial = (self.U_num, self.U1_dim)
+    U2_dim_initial = (self.U_num, self.U2_dim)
+    I0_dim_initial = (self.I_num, self.I0_dim)
+    I1_dim_initial = (self.I_num, self.I1_dim)
+    I2_dim_initial = (self.I_num, self.I2_dim)
+    F0_dim_initial = (self.F_num_1more, self.F0_dim)
+    F1_dim_initial = (self.F_num_1more, self.F1_dim)
+    F2_dim_initial = (self.F_num_1more, self.F2_dim)
+    F3_dim_initial = (self.F_num_1more, self.F3_dim)
+    W0_dim_initial = (self.W_num, self.W0_dim)
+    W1_dim_initial = (self.W_num, self.W1_dim)
+    W2_dim_initial = (self.W_num, self.W2_dim)
+    self.G1 = np.random.rand(*G1_dim_initial)
+    self.G2 = np.random.rand(*G2_dim_initial)
+    self.G3 = np.random.rand(*G3_dim_initial)
+    self.U0 = np.random.rand(*U0_dim_initial)
+    self.U1 = np.random.rand(*U1_dim_initial)
+    self.U2 = np.random.rand(*U2_dim_initial)
+    self.I0 = np.random.rand(*I0_dim_initial)
+    self.I1 = np.random.rand(*I1_dim_initial)
+    self.I2 = np.random.rand(*I2_dim_initial)
+    self.F0 = np.random.rand(*F0_dim_initial)
+    self.F1 = np.random.rand(*F1_dim_initial)
+    self.F2 = np.random.rand(*F2_dim_initial)
+    self.F3 = np.random.rand(*F3_dim_initial)
+    self.W0 = np.random.rand(*W0_dim_initial)
+    self.W1 = np.random.rand(*W1_dim_initial)
+    self.W2 = np.random.rand(*W2_dim_initial)
+
+  def train(self, train_data, num_iter=100000, lr=0.1): # train model
+    sum_square_gradients_G1 = np.zeros_like(self.G1)
+    sum_square_gradients_G2 = np.zeros_like(self.G2)
+    sum_square_gradients_G3 = np.zeros_like(self.G3)
+    sum_square_gradients_U0 = np.zeros_like(self.U0)
+    sum_square_gradients_U1 = np.zeros_like(self.U1)
+    sum_square_gradients_U2 = np.zeros_like(self.U2)
+    sum_square_gradients_I0 = np.zeros_like(self.I0)
+    sum_square_gradients_I1 = np.zeros_like(self.I1)
+    sum_square_gradients_I2 = np.zeros_like(self.I2)
+    sum_square_gradients_F0 = np.zeros_like(self.F0)
+    sum_square_gradients_F1 = np.zeros_like(self.F1)
+    sum_square_gradients_F2 = np.zeros_like(self.F2)
+    sum_square_gradients_F3 = np.zeros_like(self.F3)
+    sum_square_gradients_W0 = np.zeros_like(self.W0)
+    sum_square_gradients_W1 = np.zeros_like(self.W1)
+    sum_square_gradients_W2 = np.zeros_like(self.W2)
+    cost = cost_abs_sparse_BPR_SGD
+    element_list_useritemf = list(train_data.sps_tensor_useritemf)
+    element_list_userwordf = list(train_data.sps_tensor_userwordf)
+    element_list_itemwordf = list(train_data.sps_tensor_itemwordf)
+
+    mg = grad(cost, argnum=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+
+    for _ in tqdm(range(num_iter), 'Training'):
+      del_g1, del_g2, del_g3, del_u0, del_u1, del_u2, del_i0, del_i1, del_i2, del_f0, del_f1, del_f2, del_f3, del_w0, del_w1, del_w2 = mg(self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2, 
+                          train_data.sps_tensor_useritemf, train_data.sps_tensor_userwordf, train_data.sps_tensor_itemwordf, 
+                          element_list_useritemf, element_list_userwordf, element_list_itemwordf, train_data.overall_rating_matrix, self.I_num, self.F_num, 
+                          self.U0_dim, self.U1_dim, self.U2_dim, self.I0_dim, self.I1_dim, self.I2_dim, self.F0_dim, self.F1_dim, self.F2_dim, self.F3_dim, self.W0_dim, self.W1_dim, self.W2_dim, self.lambdaBPR, self.case)
+
+      sum_square_gradients_G1 += self.eps + np.square(del_g1)
+      sum_square_gradients_G2 += self.eps + np.square(del_g2)
+      sum_square_gradients_G3 += self.eps + np.square(del_g3)
+      sum_square_gradients_U0 += self.eps + np.square(del_u0)
+      sum_square_gradients_U1 += self.eps + np.square(del_u1)
+      sum_square_gradients_U2 += self.eps + np.square(del_u2)
+      sum_square_gradients_I0 += self.eps + np.square(del_i0)
+      sum_square_gradients_I1 += self.eps + np.square(del_i1)
+      sum_square_gradients_I2 += self.eps + np.square(del_i2)
+      sum_square_gradients_F0 += self.eps + np.square(del_f0)
+      sum_square_gradients_F1 += self.eps + np.square(del_f1)
+      sum_square_gradients_F2 += self.eps + np.square(del_f2)
+      sum_square_gradients_F3 += self.eps + np.square(del_f3)
+      sum_square_gradients_W0 += self.eps + np.square(del_w0)
+      sum_square_gradients_W1 += self.eps + np.square(del_w1)
+      sum_square_gradients_W2 += self.eps + np.square(del_w2)
+
+      lr_g1 = np.divide(lr, np.sqrt(sum_square_gradients_G1))
+      lr_g2 = np.divide(lr, np.sqrt(sum_square_gradients_G2))
+      lr_g3 = np.divide(lr, np.sqrt(sum_square_gradients_G3))
+      lr_u0 = np.divide(lr, np.sqrt(sum_square_gradients_U0))
+      lr_u1 = np.divide(lr, np.sqrt(sum_square_gradients_U1))
+      lr_u2 = np.divide(lr, np.sqrt(sum_square_gradients_U2))
+      lr_i0 = np.divide(lr, np.sqrt(sum_square_gradients_I0))
+      lr_i1 = np.divide(lr, np.sqrt(sum_square_gradients_I1))
+      lr_i2 = np.divide(lr, np.sqrt(sum_square_gradients_I2))
+      lr_f0 = np.divide(lr, np.sqrt(sum_square_gradients_F0))
+      lr_f1 = np.divide(lr, np.sqrt(sum_square_gradients_F1))
+      lr_f2 = np.divide(lr, np.sqrt(sum_square_gradients_F2))
+      lr_f3 = np.divide(lr, np.sqrt(sum_square_gradients_F3))
+      lr_w0 = np.divide(lr, np.sqrt(sum_square_gradients_W0))
+      lr_w1 = np.divide(lr, np.sqrt(sum_square_gradients_W1))
+      lr_w2 = np.divide(lr, np.sqrt(sum_square_gradients_W2))
+
+      self.G1 -= lr_g1 * del_g1
+      self.G2 -= lr_g2 * del_g2
+      self.G3 -= lr_g3 * del_g3
+      self.U0 -= lr_u0 * del_u0
+      self.U1 -= lr_u1 * del_u1
+      self.U2 -= lr_u2 * del_u2
+      self.I0 -= lr_i0 * del_i0
+      self.I1 -= lr_i1 * del_i1
+      self.I2 -= lr_i2 * del_i2
+      self.F0 -= lr_f0 * del_f0
+      self.F1 -= lr_f1 * del_f1
+      self.F2 -= lr_f2 * del_f2
+      self.F3 -= lr_f3 * del_f3
+      self.W0 -= lr_w0 * del_w0
+      self.W1 -= lr_w1 * del_w1
+      self.W2 -= lr_w2 * del_w2
+
+      self.G1[self.G1 < 0] = 0
+      self.G2[self.G2 < 0] = 0
+      self.G3[self.G3 < 0] = 0
+      self.U0[self.U0 < 0] = 0
+      self.U1[self.U1 < 0] = 0
+      self.U2[self.U2 < 0] = 0
+      self.I0[self.I0 < 0] = 0
+      self.I1[self.I1 < 0] = 0
+      self.I2[self.I2 < 0] = 0
+      self.F0[self.F0 < 0] = 0
+      self.F1[self.F1 < 0] = 0
+      self.F2[self.F2 < 0] = 0
+      self.F3[self.F3 < 0] = 0
+      self.W0[self.W0 < 0] = 0
+      self.W1[self.W1 < 0] = 0
+      self.W2[self.W2 < 0] = 0
+    return self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2
+
+class MterOutputParser():
+  def __init__(self, indir):
+    pass
+
+def main(args):
+  indir = args.indir
+  debug = args.debug
+
+if __name__ == '__main__':
+  main(parse_arguments())
