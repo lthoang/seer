@@ -46,6 +46,7 @@ def get_matrices(path, user2index, item2index, aspect2index, N=5):
         aspect_sentiments = data_line[3].split(' ')
         for aspect_sentiment in aspect_sentiments:
           aspect, sentiment = aspect_sentiment.split(':')
+          aspect = int(aspect)
           sentiment = int(sentiment)
           count = abs(sentiment)
           if user_id not in aspects_count_by_user:
@@ -72,7 +73,7 @@ def get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N):
     if user not in aspects_count_by_user:
       continue
     for aspect, count in aspects_count_by_user[user].items():
-      X[user, aspect2index[aspect]] = 1 + (N - 1) * (2 / (1 + exp(-count)) - 1)
+      X[user, aspect] = 1 + (N - 1) * (2 / (1 + exp(-count)) - 1)
   return X
 
 def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, N):
@@ -83,7 +84,7 @@ def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, 
     if item not in aspects_sentiment_by_item:
       continue
     for aspect, sentiment in aspects_sentiment_by_item[item].items():
-      Y[item, aspect2index[aspect]] = 1 + (N - 1) / (1 + exp(-sentiment))
+      Y[item, aspect] = 1 + (N - 1) / (1 + exp(-sentiment))
   return Y
 
 def get_MSE(U1, U2, H1, H2, V, A, X, Y, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v):
