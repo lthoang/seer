@@ -177,3 +177,26 @@ def load_dense_matrix(path):
       values = [float(v) for v in tokens]
       result.append(values)
   return np.array(result)
+
+def export_dense_tensor(T, path):
+  assert len(T.shape) == 3
+  (d1, d2, d3) = T.shape
+  with open(path, 'w') as f:
+    f.write('Dimension: {} x {} x {}\n'.format(d1, d2, d3))
+    for i in range(d1):
+      f.write('{}\n'.format(','.join(['[{}]'.format('\t'.join([str(k) for k in j])) for j in T[i]])))
+
+def load_dense_tensor(path):
+  result = []
+  with open(path, 'r') as f:
+    tokens = f.readline().split(':')[1].split('x')
+    assert len(tokens) == 3
+    d1, d2, d3 = int(tokens[0]), int(tokens[1]), int(tokens[2])
+    for i in range(d1):
+      lst = f.readline().strip().split(',')
+      arr = []
+      for j in range(d2):
+        values = [float(v) for v in lst[j][1:-1].split()]
+        arr.append(values)
+      result.append(arr)
+    return np.array(result)
