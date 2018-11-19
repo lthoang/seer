@@ -164,8 +164,8 @@ def get_masked(M):
 
 def main(args):
   N = args.rating_scale
-  train_file = os.path.join(args.indir, EFM_ARFF_FILENAME)
-  test_file = os.path.join(args.indir, EFM_ARFF_TEST_FILENAME)
+  train_file = os.path.join(args.indir, UIF_TRAIN_FILENAME)
+  test_file = os.path.join(args.indir, UIF_TEST_FILENAME)
   user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
   item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))
   aspect2index = load_dict(os.path.join(args.indir, ASPECT_DICT_FILENAME))
