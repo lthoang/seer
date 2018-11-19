@@ -32,35 +32,30 @@ def get_matrices(path, user2index, item2index, aspect2index, N=5):
   aspects_count_by_user = {}
   aspects_sentiment_by_item = {}
   with open(path, 'r') as f:
-    dataFlag = False
     for line in f:
-      if line.startswith("@DATA"):
-        dataFlag = True
-        continue
-      if dataFlag:
-        data_line = line.split(',')
-        user_id = int(data_line[0])
-        item_id = int(data_line[1])
-        overall = float(data_line[2])
-        A[user_id, item_id] = overall
-        aspect_sentiments = data_line[3].split(' ')
-        for aspect_sentiment in aspect_sentiments:
-          aspect, sentiment = aspect_sentiment.split(':')
-          aspect = int(aspect)
-          sentiment = int(sentiment)
-          count = abs(sentiment)
-          if user_id not in aspects_count_by_user:
-            aspects_count_by_user[user_id] = {}
-          if aspect not in aspects_count_by_user[user_id]:
-            aspects_count_by_user[user_id][aspect] = count
-          else:
-            aspects_count_by_user[user_id][aspect] += count
-          if item_id not in aspects_sentiment_by_item:
-            aspects_sentiment_by_item[item_id] = {}
-          if aspect not in aspects_sentiment_by_item[item_id]:
-            aspects_sentiment_by_item[item_id][aspect] = sentiment
-          else:
-            aspects_sentiment_by_item[item_id][aspect] += sentiment
+      data_line = line.split(',')
+      user_id = int(data_line[0])
+      item_id = int(data_line[1])
+      overall = float(data_line[2])
+      A[user_id, item_id] = overall
+      aspect_sentiments = data_line[3].split(' ')
+      for aspect_sentiment in aspect_sentiments:
+        aspect, sentiment = aspect_sentiment.split(':')
+        aspect = int(aspect)
+        sentiment = int(sentiment)
+        count = abs(sentiment)
+        if user_id not in aspects_count_by_user:
+          aspects_count_by_user[user_id] = {}
+        if aspect not in aspects_count_by_user[user_id]:
+          aspects_count_by_user[user_id][aspect] = count
+        else:
+          aspects_count_by_user[user_id][aspect] += count
+        if item_id not in aspects_sentiment_by_item:
+          aspects_sentiment_by_item[item_id] = {}
+        if aspect not in aspects_sentiment_by_item[item_id]:
+          aspects_sentiment_by_item[item_id][aspect] = sentiment
+        else:
+          aspects_sentiment_by_item[item_id][aspect] += sentiment
   X = get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N)
   Y = get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, N)
   return [A, X, Y]

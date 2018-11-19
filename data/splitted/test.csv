@@ -1,1 +1,1 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment

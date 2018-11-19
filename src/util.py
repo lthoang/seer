@@ -200,3 +200,7 @@ def load_dense_tensor(path):
         arr.append(values)
       result.append(arr)
     return np.array(result)
+
+def empty_file(path):
+  with open(path, 'w') as f:
+    f.write('')

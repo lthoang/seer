@@ -24,9 +24,11 @@ REVIEW_TEST_FILE = os.path.join(REVIEW_DIR, TEST_FILENAME)
 USER_DICT_FILENAME = 'user.dic'
 ITEM_DICT_FILENAME = 'item.dic'
 ASPECT_DICT_FILENAME = 'aspect.dic'
-OPINION_DICT_FILENAME = 'opinion.idc'
-EFM_ARFF_FILENAME = 'efm.arff'
-EFM_ARFF_TEST_FILENAME = 'efm.test.arff'
+OPINION_DICT_FILENAME = 'opinion.dic'
+UIF_TRAIN_FILENAME = 'uif.train'
+UIF_TEST_FILENAME = 'uif.test'
+UIFO_TRAIN_FILENAME = 'uifo.train'
+UIFO_TEST_FILENAME = 'uifo.test'
 SENT_COUNTS_FILENAME = 's_counts'
 WORD_COUNTS_FILENAME = 'w_counts'
 ASPECT_COUNTS_FILENAME = 'a_counts'
@@ -36,10 +38,3 @@ DATA_FIELD_NAMES = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'asp
 RANKING_FILENAME = 'rankings.json'
 FULL_TEST_RESULTS_FILENAME = 'full.json'
 RESULT_FILENAME = 'results.csv'
-HEADER_ARFF_EFM = "\
-@RELATION user-item\n\n\
-@ATTRIBUTE user NUMERIC\n\
-@ATTRIBUTE item NUMERIC\n\
-@ATTRIBUTE rating NUMERIC\n\
-@ATTRIBUTE feature-sentiment STRING\n\n\
-@DATA\n"

@@ -1,0 +1,6 @@
+count_by,n_train,n_validation,n_test
+n_sentence,24,0,0
+n_review,13,0,0
+
+# aspect: 17
+# opinion: 20
