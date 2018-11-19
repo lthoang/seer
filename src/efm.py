@@ -2,8 +2,7 @@ import os
 import sys
 import argparse
 import numpy as np
-from math import exp
-from util import load_dict, export_dense_matrix, export_spare_matrix
+from util import *
 from defs import *
 
 np.seterr(divide='ignore', invalid='ignore')
@@ -68,7 +67,7 @@ def get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N):
     if user not in aspects_count_by_user:
       continue
     for aspect, count in aspects_count_by_user[user].items():
-      X[user, aspect] = 1 + (N - 1) * (2 / (1 + exp(-count)) - 1)
+      X[user, aspect] = frequent_score(count, N)
   return X
 
 def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, N):
@@ -79,7 +78,7 @@ def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, 
     if item not in aspects_sentiment_by_item:
       continue
     for aspect, sentiment in aspects_sentiment_by_item[item].items():
-      Y[item, aspect] = 1 + (N - 1) / (1 + exp(-sentiment))
+      Y[item, aspect] = sentiment_score(sentiment, N)
   return Y
 
 def get_MSE(U1, U2, H1, H2, V, A, X, Y, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v):

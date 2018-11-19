@@ -319,6 +319,13 @@ class MterOutputParser():
 def parse_data(path, n_user, n_item, n_aspect, n_opinion):
   pass
 
+def get_uif_data(path):
+  with open(path, 'r') as f:
+    uif = {}
+    
+    return uif
+
+
 def main(args):
   indir = args.indir
   debug = args.debug
@@ -327,6 +334,7 @@ def main(args):
   aspect2index = load_dict(os.path.join(args.indir, ASPECT_DICT_FILENAME))
   opinion2index = load_dict(os.path.join(args.indir, OPINION_DICT_FILENAME))
   # TODO: get training, testing data
+  train = get_data(args.indir)
   mter = Mter(user2index, item2index, aspect2index, opinion2index)
   # [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train_data, max_iter=10000, lr=0.1)
   [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train_data, max_iter=10, lr=0.1)

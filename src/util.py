@@ -5,6 +5,7 @@ import numpy as np
 from collections import Counter
 from nltk.tokenize import word_tokenize
 from nltk.stem.porter import PorterStemmer
+from math import exp
 import csv
 import json
 
@@ -204,3 +205,9 @@ def load_dense_tensor(path):
 def empty_file(path):
   with open(path, 'w') as f:
     f.write('')
+
+def frequent_score(cnt, N):
+  return 1 + (N - 1) * (2 / (1 + exp(-cnt)) - 1)
+
+def sentiment_score(sentiment, N):
+  return 1 + (N - 1) / (1 + exp(-sentiment))
