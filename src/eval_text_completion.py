@@ -6,7 +6,6 @@ from tqdm import tqdm
 import numpy as np
 from chainer.backends import cuda
 from model_reader import ModelReader
-from data_loader import DataLoader
 from random_seed import set_random_seed
 from defs import Toks, RESULT_FILENAME, FULL_TEST_RESULTS_FILENAME, RANKING_FILENAME
 import metrics

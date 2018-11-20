@@ -12,8 +12,8 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--input', default='data/profile.csv', help='Input file')
   parser.add_argument('-o', '--out', default='dist', help='Ouput directory')
-  parser.add_argument('-rv', '--ratio_validation', type=float, default=.1, help='Validation set ratio')
-  parser.add_argument('-rt', '--ratio_test', type=float, default=.1, help='Test set ratio')
+  parser.add_argument('-rv', '--ratio_validation', type=float, default=.2, help='Validation set ratio')
+  parser.add_argument('-rt', '--ratio_test', type=float, default=.2, help='Test set ratio')
   args = parser.parse_args()
   print('Input file:', args.input)
   assert(args.ratio_test > 0 and args.ratio_validation > 0 and 1. - args.ratio_test - args.ratio_validation > 0)
@@ -36,18 +36,19 @@ def main():
   reviews['minIdx'] = reviews['reviewerID'].map(minIdx)
   reviews['ordered'] = reviews['index'].map(int) - reviews['minIdx'].map(int) + 1
   reviews['count'] = reviews['maxIdx'].map(int) - reviews['minIdx'].map(int) + 1
-  reviews['pct'] = 1. * reviews['ordered'].map(int) / reviews['count'].map(int)
+  reviews['pct'] = 1. * reviews['ordered'].map(float) / reviews['count'].map(float)
 
   test_pct = float(args.ratio_test)
   validation_pct = float(args.ratio_test + args.ratio_validation)
+  print('Getting list of train/validation/test instances')
+  testIdx = list(reviews[(reviews['pct'] <= test_pct)]['id'])
+  validationIdx = list(reviews[((reviews['pct'] > test_pct) & (reviews['pct'] <= validation_pct))]['id'])
+  trainIdx = list(reviews[(reviews['pct'] > validation_pct)]['id'])
 
-  testIdx = reviews[(reviews['pct'] <= test_pct)]
-  validationIdx = reviews[((reviews['pct'] > test_pct) & (reviews['pct'] <= validation_pct))]
-  trainIdx = reviews[(reviews['pct'] > validation_pct)]
-
-  test = profile[(profile['id'].isin(list(testIdx['id'])))]
-  validation = profile[(profile['id'].isin(list(validationIdx['id'])))]
-  train = profile[(profile['id'].isin(list(trainIdx['id'])))]
+  test = profile[(profile['id'].isin(testIdx))]
+  validation = profile[(profile['id'].isin(validationIdx))]
+  train = profile[(profile['id'].isin(trainIdx))]
+  print('Filtering out unseen data in validation/test')
 
   users, items, aspects, opinions = list(train['reviewerID']), list(train['asin']), list(train['aspect']), list(train['opinion'])
   test = test[(test['reviewerID'].isin(users) & test['asin'].isin(items) & test['opinion'].isin(opinions) & test['aspect'].isin(aspects))]
