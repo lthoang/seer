@@ -1,2 +1,2 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime,score
-B0046RE60I,headset,16,smart,19,5,A1J7YQTQMR4ZEQ,easy to usesmaller than it appears in the photossaves space so you can use one voip headset from your smart phone on your laptop & eliminate an extra headset on your business trips,1,33,1,1,3.2018137755812885
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment,aspect_score_efm,aspect_score_mter
+A1J7YQTQMR4ZEQ,B0046RE60I,5,1,16,headset,19,smart,easy to usesmaller than it appears in the photossaves space so you can use one voip headset from your smart phone on your laptop & eliminate an extra headset on your business trips,33,1,1,3.942472906411792,24.819359403505878

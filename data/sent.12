@@ -1,2 +1,2 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime,score
-B0071OSXYS,driver,10,software,11,5,A39NBGBKNA8ZEU,just plug it in and let windows search for the driver software,1,12,1,1,3.6304883670676853
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment,aspect_score_efm,aspect_score_mter
+A39NBGBKNA8ZEU,B0071OSXYS,5,1,10,driver,11,software,just plug it in and let windows search for the driver software,12,1,1,4.053631399833246,18.863150379934357

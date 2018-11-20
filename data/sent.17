@@ -1,2 +1,2 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime,score
-B0071OSXYS,download,12,latest,14,4,AA1HRBH9YVQTP,simply google this make/model and go to the manufacturer 's website to download the latest compatible drivers,1,17,1,1,3.1847579555564423
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment,aspect_score_efm,aspect_score_mter
+AA1HRBH9YVQTP,B0071OSXYS,4,1,12,download,14,latest,simply google this make/model and go to the manufacturer 's website to download the latest compatible drivers,17,1,1,3.988093661279277,24.401842079989557

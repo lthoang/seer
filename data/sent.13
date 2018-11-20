@@ -1,2 +1,2 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime,score
-B0071OSXYS,product,9,helpful,12,5,A39NBGBKNA8ZEU,that 's why a simple tip sheet with the product would be helpful,1,13,1,1,3.1933338547544463
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment,aspect_score_efm,aspect_score_mter
+A39NBGBKNA8ZEU,B0071OSXYS,5,1,9,product,12,helpful,that 's why a simple tip sheet with the product would be helpful,13,1,1,3.529874287859992,16.991964745082146

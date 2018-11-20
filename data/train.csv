@@ -1,25 +1,25 @@
-asin,aspect,aspect_pos,opinion,opinion_pos,overall,reviewerID,sentence,sentence_count,sentence_len,sentiment,unixReviewTime,score
-B0071OSXYS,purchase,8,worthless,7,1,A2MU0SHYXF5F0J,it has turned out to be a worthless purchase,1,9,1,1,3.192415563656611
-B0071OSXYS,drivers,4,correct,3,1,A2MU0SHYXF5F0J,i have the correct drivers,1,5,1,1,3.091005255828129
-B0071OSXYS,connectors,13,serial,12,5,A122AKO8MJ38K6,because some of their older cables / software still require 9 pin serial connectors,1,14,1,1,3.2016279083197405
-B0071OSXYS,drivers,20,manually,21,5,A122AKO8MJ38K6,this chipset was recognized by windows 7 ( and windows vista for that matter ) without needing to download any drivers manually,1,22,1,1,3.091005255828129
-B0071OSXYS,downloads,5,available,3,1,A1J7YQTQMR4ZEQ,and secondly the available driver downloads ( pl2303 prolific ) are not compatible with these cables,1,16,1,1,3.204009583957869
-B0071OSXYS,driver,4,available,3,1,A1J7YQTQMR4ZEQ,and secondly the available driver downloads ( pl2303 prolific ) are not compatible with these cables,1,16,1,1,3.630488367067685
-B0046RE60I,headset,16,smart,19,5,A1J7YQTQMR4ZEQ,easy to usesmaller than it appears in the photossaves space so you can use one voip headset from your smart phone on your laptop & eliminate an extra headset on your business trips,1,33,1,1,3.2018137755812885
-B0071OSXYS,downloaded,4,internet,7,1,A1J7YQTQMR4ZEQ,it has to be downloaded from the internet,1,8,-1,2,0.03184946304538367
-B0071OSXYS,shipping,3,free,2,4,A29ITDQEQQYO0R,29 with free shipping ) cons - short cable which can be extended easily,1,14,1,1,3.6412821058484677
-B0071OSXYS,price,1,good,0,4,A29ITDQEQQYO0R,good price ( 4,1,4,1,1,3.1907346058500314
-B0071OSXYS,models,8,expensive,6,4,A29ITDQEQQYO0R,i also bought some other more expensive trendnet models ( more than twice as expensive ) and the only difference is probably the cable length,1,25,-1,1,1.80877727298494
-B0071OSXYS,product,9,helpful,12,5,A39NBGBKNA8ZEU,that 's why a simple tip sheet with the product would be helpful,1,13,1,1,3.1933338547544463
-B0071OSXYS,driver,10,software,11,5,A39NBGBKNA8ZEU,just plug it in and let windows search for the driver software,1,12,1,1,3.630488367067685
-B0071OSXYS,sheet,3,simple,1,5,A39NBGBKNA8ZEU,a simple help sheet needed,1,5,1,1,3.1807769304382125
-B0071OSXYS,performance,1,great,0,5,AMWZL9TB0WL3K,great performance great job,1,4,-1,1,1.8143681041937252
-B0071OSXYS,download,12,latest,14,4,AA1HRBH9YVQTP,simply google this make/model and go to the manufacturer 's website to download the latest compatible drivers,1,17,1,1,3.184757955556442
-B0071OSXYS,usb,5,serial,7,5,A3EQNKWEHBAOV3,i have several special use usb to serial adapters,1,9,-1,1,1.853557504432472
-B0071OSXYS,drivers,9,additional,8,5,A3EQNKWEHBAOV3,sticking with tis means it works without installing additional drivers,1,10,-1,1,3.091005255828129
-B0071OSXYS,downloaded,6,latest,8,5,A1DIF19XK0W1UP,windows 7 x64 and x32 automatically downloaded the latest prolific drivers,1,11,1,1,0.03184946304538367
-B0071OSXYS,shipping,4,free,2,5,A1DIF19XK0W1UP,00 and free prime shipping this is a great bargain,1,10,1,1,3.6412821058484677
-B0046RE60I,price,8,relatively,6,4,A1DIF19XK0W1UP,the only negative points are its relatively high price and its very thin wires,1,14,1,1,2.9940083869425775
-B0046RE60I,price,8,high,7,4,A1DIF19XK0W1UP,the only negative points are its relatively high price and its very thin wires,1,14,-1,1,2.9940083869425775
-B0046RE60I,noise,4,white,3,5,AZYJE40XW6MFG,no interference or white noise in the background,1,8,1,1,3.188780985295808
-B0046RE60I,headphone,8,microphone,10,5,AZYJE40XW6MFG,5 mm input of your blackberry or iphone headphone and microphone and it splits them in two so that you can use the headphone/microphone with your computer,1,27,1,1,3.192679970388645
+reviewerID,asin,overall,unixReviewTime,aspect_pos,aspect,opinion_pos,opinion,sentence,sentence_len,sentence_count,sentiment,aspect_score_efm,aspect_score_mter
+AA1HRBH9YVQTP,B0071OSXYS,4,1,12,download,14,latest,simply google this make/model and go to the manufacturer 's website to download the latest compatible drivers,17,1,1,3.988093661279277,24.40184207998956
+A1DIF19XK0W1UP,B0071OSXYS,5,1,6,downloaded,8,latest,windows 7 x64 and x32 automatically downloaded the latest prolific drivers,11,1,1,3.1185175405792225,49.156532376173516
+A1DIF19XK0W1UP,B0071OSXYS,5,1,4,shipping,2,free,00 and free prime shipping this is a great bargain,10,1,1,4.305648169196086,37.53492902986652
+A122AKO8MJ38K6,B0071OSXYS,5,1,13,connectors,12,serial,because some of their older cables / software still require 9 pin serial connectors,14,1,1,3.8857900039088635,25.689483022635088
+A122AKO8MJ38K6,B0071OSXYS,5,1,20,drivers,21,manually,this chipset was recognized by windows 7 ( and windows vista for that matter ) without needing to download any drivers manually,22,1,1,3.801840508497926,24.12856089708708
+A1J7YQTQMR4ZEQ,B0071OSXYS,1,1,5,downloads,3,available,and secondly the available driver downloads ( pl2303 prolific ) are not compatible with these cables,16,1,1,3.8281053458252408,39.96196935016732
+A1J7YQTQMR4ZEQ,B0071OSXYS,1,1,4,driver,3,available,and secondly the available driver downloads ( pl2303 prolific ) are not compatible with these cables,16,1,1,4.053631399833246,25.585619187126866
+A39NBGBKNA8ZEU,B0071OSXYS,5,1,9,product,12,helpful,that 's why a simple tip sheet with the product would be helpful,13,1,1,3.5298742878599914,16.991964745082146
+A39NBGBKNA8ZEU,B0071OSXYS,5,1,10,driver,11,software,just plug it in and let windows search for the driver software,12,1,1,4.053631399833246,18.863150379934353
+A39NBGBKNA8ZEU,B0071OSXYS,5,1,3,sheet,1,simple,a simple help sheet needed,5,1,1,3.637460101436638,15.253006371090617
+A2MU0SHYXF5F0J,B0071OSXYS,1,1,8,purchase,7,worthless,it has turned out to be a worthless purchase,9,1,1,3.787425534957613,24.432193393375833
+A2MU0SHYXF5F0J,B0071OSXYS,1,1,4,drivers,3,correct,i have the correct drivers,5,1,1,3.801840508497926,16.238220893121465
+A29ITDQEQQYO0R,B0071OSXYS,4,1,3,shipping,2,free,29 with free shipping ) cons - short cable which can be extended easily,14,1,1,4.305648169196086,30.270412094747527
+A29ITDQEQQYO0R,B0071OSXYS,4,1,1,price,0,good,good price ( 4,4,1,1,3.141025685662658,20.356301638039263
+AZYJE40XW6MFG,B0046RE60I,5,1,4,noise,3,white,no interference or white noise in the background,8,1,1,3.732211894348301,20.57283991812796
+AZYJE40XW6MFG,B0046RE60I,5,1,8,headphone,10,microphone,5 mm input of your blackberry or iphone headphone and microphone and it splits them in two so that you can use the headphone/microphone with your computer,27,1,1,3.8671345199170606,19.51491483158091
+A1DIF19XK0W1UP,B0046RE60I,4,1,8,price,6,relatively,the only negative points are its relatively high price and its very thin wires,14,1,1,3.437552209724563,23.326882452305576
+A1J7YQTQMR4ZEQ,B0046RE60I,5,1,16,headset,19,smart,easy to usesmaller than it appears in the photossaves space so you can use one voip headset from your smart phone on your laptop & eliminate an extra headset on your business trips,33,1,1,3.9424729064117914,24.819359403505878
+AMWZL9TB0WL3K,B0071OSXYS,5,1,1,performance,0,great,great performance great job,4,1,-1,2.4903310448659264,36.52193101430385
+A3EQNKWEHBAOV3,B0071OSXYS,5,1,5,usb,7,serial,i have several special use usb to serial adapters,9,1,-1,2.5684664802946715,16.442217786144063
+A3EQNKWEHBAOV3,B0071OSXYS,5,1,9,drivers,8,additional,sticking with tis means it works without installing additional drivers,10,1,-1,3.801840508497926,17.704426639926133
+A1J7YQTQMR4ZEQ,B0071OSXYS,1,2,4,downloaded,7,internet,it has to be downloaded from the internet,8,1,-1,3.1185175405792225,36.82197792942143
+A29ITDQEQQYO0R,B0071OSXYS,4,1,8,models,6,expensive,i also bought some other more expensive trendnet models ( more than twice as expensive ) and the only difference is probably the cable length,25,1,-1,2.8057539299393355,24.470220785035256
+A1DIF19XK0W1UP,B0046RE60I,4,1,8,price,7,high,the only negative points are its relatively high price and its very thin wires,14,1,-1,3.437552209724563,23.326882452305576
