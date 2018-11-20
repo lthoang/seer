@@ -1,16 +1,19 @@
+from util import *
+from defs import *
 import argparse
 import autograd.numpy as np
 from autograd import grad
 import random
 from tqdm import tqdm
-from util import load_dict, export_dense_matrix, export_spare_matrix, export_dense_tensor
-from defs import *
+import pdb
 debug = False
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist/mter_result', help='Ouput directory')
+  parser.add_argument('-e', '--epoch', type=int, default=10000, help='Max number of sweeps over the dataset to train')
+  parser.add_argument('-rs', '--randomSeed', type=int, default=109, help='Random seed')
   parser.add_argument('--debug', action='store_true', help='Debuging mode, print out intermediate results')
   return parser.parse_args()
 
@@ -32,8 +35,10 @@ def multi_sps_feature_case(G,H,A,T,case,index):
   tensor_value2 = np.einsum(cases[case]['HA_fea'], tensor_value1, A[index[1]])
   return np.einsum(cases[case]['HAT_fea'], tensor_value2, T)
 
-def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2, sps_tensor_useritemf, sps_tensor_userwordf, sps_tensor_itemwordf, overall_rating_matrix, 
-              I_num, F_num, U0_dim, U1_dim, U2_dim, I0_dim, I1_dim, I2_dim, F0_dim, F1_dim, F2_dim, F3_dim, W0_dim,W1_dim,W2_dim, lmd_BPR, case):
+def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2,
+                            sps_tensor_useritemf, sps_tensor_userwordf, sps_tensor_itemwordf, overall_rating_matrix, 
+                            I_num, F_num, U0_dim, U1_dim, U2_dim, I0_dim, I1_dim, I2_dim, F0_dim, F1_dim, F2_dim, F3_dim, W0_dim, W1_dim, W2_dim,
+                            lmd_BPR, case):
 
   element_list_useritemf = list(sps_tensor_useritemf)
   element_list_userwordf = list(sps_tensor_userwordf)
@@ -49,10 +54,8 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   #loss of item/feature recommendation task
   for kkk in range(element_max_iter):
     [key] = random.sample(element_list_useritemf,1)
-    index = key[1:-1].split(',')
-    for i in range(3):
-      index[i] = int(index[i])
-
+    index = get_index(key)
+    # pdb.set_trace()
     tensor_value1 = np.einsum(cases[case]['H_sub'], G1[0:U0_dim], U0[index[0]]) + np.einsum(cases[case]['H_sub'], G1[U0_dim:(U0_dim+U1_dim)], U1[index[0]])
     tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:I0_dim], I0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[I0_dim:(I0_dim+I1_dim)], I1[index[1]])
     tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:F0_dim], F0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[F0_dim:(F0_dim+F1_dim)], F1[index[2]])
@@ -61,7 +64,7 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
 
   for sss in range(BPR_pair_num):
     [key] = random.sample(element_list_useritemf,1)
-    index = key[1:-1].split(',')
+    index = get_index(key)
     user = int(index[0])
     user_item_vector = overall_rating_matrix[user,:]
     item_i = int(index[1])
@@ -89,10 +92,7 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   #loss of word recommendation task
   for kkk in range(element_max_iter):
     [key] = random.sample(element_list_userwordf,1)
-    index = key[1:-1].split(',')
-    #U = np.zeros(U0_dim + U1_dim)
-    for i in range(3):
-      index[i] = int(index[i])
+    index = get_index(key)
     tensor_value1 = np.einsum(cases[case]['H_sub'], G2[0:U0_dim], U0[index[0]]) + np.einsum(cases[case]['H_sub'], G2[U0_dim:(U0_dim+U2_dim)], U2[index[0]])
     tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:F0_dim], F0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[F0_dim:(F0_dim+F2_dim)], F2[index[1]])
     tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:W0_dim], W0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[W0_dim:(W0_dim+W1_dim)],W1[index[2]])
@@ -101,10 +101,7 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
 
   for kkk in range(element_max_iter):
     [key] = random.sample(element_list_itemwordf,1)
-    index = key[1:-1].split(',')
-    #I = np.zeros(I0_dim + I2_dim)
-    for i in range(3):
-      index[i] = int(index[i])
+    index = get_index(key)
     tensor_value1 = np.einsum(cases[case]['H_sub'], G3[0:I0_dim], I0[index[0]]) + np.einsum(cases[case]['H_sub'], G3[I0_dim:(I0_dim+I2_dim)], I2[index[0]])
     tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:F0_dim], F0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[F0_dim:(F0_dim+F3_dim)], F3[index[1]])
     tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:W0_dim], W0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[W0_dim:(W0_dim+W2_dim)],W2[index[2]])
@@ -145,18 +142,18 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   #error_reg += np.sqrt((error ** 2).mean())
   #error = W2.flatten()
   #error_reg += np.sqrt((error ** 2).mean())
-  if debug:
-    print('Least square1:', error_square1)
-    print('Least square2:', error_square2)  
-    print('Least square3:', error_square3) 
-    print('BPR:', error_BPR)
-    print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
   #return error1
+
+  # print('Least square1:', error_square1)
+  # print('Least square2:', error_square2)  
+  # print('Least square3:', error_square3) 
+  # print('BPR:', error_BPR)
+  # print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
   return error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR + lmd_reg*error_reg
 
 class Mter():
 
-  def __init__(self, user2index, item2index, aspect2index, opinion2index, U0_dim=15, U1_dim=0, U2_dim=0, I0_dim=15, I1_dim=0, I2_dim=0, F0_dim=10, F1_dim=0, F2_dim=0, F3_dim=0, W0_dim=12, W1_dim=0, W2_dim=0, lambdaBPR=100, case=5, random_seed=0, eps=1e-8): # init params for model
+  def __init__(self, n_user, n_item, n_aspect, n_opinion, U0_dim=15, U1_dim=0, U2_dim=0, I0_dim=15, I1_dim=0, I2_dim=0, F0_dim=10, F1_dim=0, F2_dim=0, F3_dim=0, W0_dim=12, W1_dim=0, W2_dim=0, lambdaBPR=100, case=5, random_seed=0, eps=1e-8): # init params for model
     # G1,G2,G3,U0,U1,U2,I0,I1,I2,F0,F1,F2,F3,W0,W1,W2
     self.U0_dim, self.U1_dim, self.U2_dim, self.I0_dim, self.I1_dim, self.I2_dim, self.F0_dim, self.F1_dim, self.F2_dim, self.F3_dim, self.W0_dim, self.W1_dim, self.W2_dim, self.lambdaBPR, self.case = U0_dim, U1_dim, U2_dim, I0_dim, I1_dim, I2_dim, F0_dim, F1_dim, F2_dim, F3_dim, W0_dim, W1_dim, W2_dim, lambdaBPR, case
     self.eps = eps
@@ -176,11 +173,11 @@ class Mter():
     self.W0 = None
     self.W1 = None
     self.W2 = None
-    self.U_num = max(user2index.values()) + 1
-    self.I_num = max(item2index.values()) + 1
-    self.F_num = max(aspect2index.values()) + 1
+    self.U_num = n_user
+    self.I_num = n_item
+    self.F_num = n_aspect
     self.F_num_1more = self.F_num + 1
-    self.W_num = max(opinion2index.values()) + 1
+    self.W_num = n_opinion
     self.reset_all()
 
   def reset_all(self):
@@ -239,8 +236,8 @@ class Mter():
     mg = grad(cost, argnum=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
 
     for _ in tqdm(range(max_iter), 'Training'):
-      del_g1, del_g2, del_g3, del_u0, del_u1, del_u2, del_i0, del_i1, del_i2, del_f0, del_f1, del_f2, del_f3, del_w0, del_w1, del_w2 = mg(self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2, 
-                          train_data.sps_tensor_useritemf, train_data.sps_tensor_userwordf, train_data.sps_tensor_itemwordf, train_data.overall_rating_matrix, self.I_num, self.F_num, 
+      del_g1, del_g2, del_g3, del_u0, del_u1, del_u2, del_i0, del_i1, del_i2, del_f0, del_f1, del_f2, del_f3, del_w0, del_w1, del_w2 = mg(self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2,
+                          train_data['uif'], train_data['ufo'], train_data['ifo'], train_data['rating'], self.I_num, self.F_num, 
                           self.U0_dim, self.U1_dim, self.U2_dim, self.I0_dim, self.I1_dim, self.I2_dim, self.F0_dim, self.F1_dim, self.F2_dim, self.F3_dim, self.W0_dim, self.W1_dim, self.W2_dim, self.lambdaBPR, self.case)
 
       sum_square_gradients_G1 += self.eps + np.square(del_g1)
@@ -310,34 +307,99 @@ class Mter():
       self.W0[self.W0 < 0] = 0
       self.W1[self.W1 < 0] = 0
       self.W2[self.W2 < 0] = 0
+    print('Done training')
     return self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2
 
 class MterOutputParser():
   def __init__(self, indir):
     pass
 
-def parse_data(path, n_user, n_item, n_aspect, n_opinion):
-  pass
+def get_data(path, n_user, n_item, n_aspect, n_opinion, N=5):
+  uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
+  uifo_file = os.path.join(path, UIFO_TRAIN_FILENAME)
+  uif, overall_ratings = get_uif_data(uif_file, n_user, n_item, n_aspect, N)
+  ufo, ifo = get_uifo_data(uifo_file, n_user, n_item, n_aspect, n_opinion, N)
+  data = {}
+  data['uif'] = uif
+  data['rating'] = overall_ratings
+  data['ufo'] = ufo
+  data['ifo'] = ifo
+  return data
 
-def get_uif_data(path):
+def get_index(key):
+  index = key[1:-1].split(',')
+  for i in range(len(index)):
+    index[i] = int(index[i])
+  return index
+
+def get_uif_data(path, n_user, n_item, n_aspect, N):
+  uif = {}
+  overall_ratings = np.zeros((n_user, n_item))
   with open(path, 'r') as f:
-    uif = {}
-    
-    return uif
+    for line in f:
+      data_line = line.strip().split(',')
+      u_id = int(data_line[0])
+      i_id = int(data_line[1])
+      overall_rating = float(data_line[2])
+      overall_ratings[u_id, i_id] = overall_rating
+      uif[str([u_id, i_id, n_aspect])] = overall_rating
+      aspect_sentiments = data_line[3].strip().split()
+      for pair in aspect_sentiments:
+        aspect, sentiment = pair.split(':')
+        aspect = int(aspect)
+        sentiment = int(sentiment)
+        key = str([u_id, i_id, aspect])
+        if key not in uif:
+          uif[key] = 0
+        uif[key] += sentiment
+  for key, sentiment in uif.items():
+    index = get_index(key)
+    if index[2] != n_aspect:
+      uif[key] = sentiment_score(sentiment, N)
+  return uif, overall_ratings
 
+def get_uifo_data(path, n_user, n_item, n_aspect, n_opinion, N):
+  ufo = {}
+  ifo = {}
+  with open(path, 'r') as f:
+    for line in f:
+      data_line = line.strip().split(',')
+      u_id = int(data_line[0])
+      i_id = int(data_line[1])
+      a_id = int(data_line[2])
+      o_id = int(data_line[3])
+      count = int(data_line[4])
+      u_key = str([u_id, a_id, o_id])
+      i_key = str([i_id, a_id, o_id])
+      if u_key not in ufo:
+        ufo[u_key] = 0
+      if i_key not in ifo:
+        ifo[i_key] = 0
+      ufo[u_key] += count
+      ifo[i_key] += count
+  for key, count in ufo.items():
+    ufo[key] = frequent_score(count, N)
+  for key, count in ifo.items():
+    ifo[key] = frequent_score(count, N)
+  return ufo, ifo
 
 def main(args):
+  random.seed(args.randomSeed)
   indir = args.indir
-  debug = args.debug
+  if not os.path.exists(args.out):
+    os.makedirs(args.out)
+  max_iter = args.epoch
   user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
   item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))
   aspect2index = load_dict(os.path.join(args.indir, ASPECT_DICT_FILENAME))
   opinion2index = load_dict(os.path.join(args.indir, OPINION_DICT_FILENAME))
-  # TODO: get training, testing data
-  train = get_data(args.indir)
-  mter = Mter(user2index, item2index, aspect2index, opinion2index)
-  # [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train_data, max_iter=10000, lr=0.1)
-  [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train_data, max_iter=10, lr=0.1)
+  n_user = max(user2index.values()) + 1
+  n_item = max(item2index.values()) + 1
+  n_aspect = max(aspect2index.values()) + 1
+  n_opinion = max(opinion2index.values()) + 1
+  train = get_data(args.indir, n_user, n_item, n_aspect, n_opinion)
+  mter = Mter(n_user, n_item, n_aspect, n_opinion)
+  [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train, max_iter=max_iter, lr=0.1)
   print('Export all weights')
   export_dense_tensor(G1, os.path.join(args.out, 'G1'))
   export_dense_tensor(G2, os.path.join(args.out, 'G2'))

@@ -27,6 +27,13 @@ def export_uif(profile, user2index, item2index, aspect2index, path):
   else:
     empty_file(path)
 
+def export_positive_uifo(profile, user2index, item2index, aspect2index, opinion2index, path):
+  '''
+  Mter only include positive phrases for explanation
+  '''
+  profile = profile[profile['sentiment'] > 0] # only include positive phrases
+  export_uifo(profile, user2index, item2index, aspect2index, opinion2index, path)
+
 def export_uifo(profile, user2index, item2index, aspect2index, opinion2index, path):
   uifo = profile
   if len(profile) > 0:
@@ -54,8 +61,9 @@ def main(args):
 
   export_uif(train, user2index, item2index, aspect2index, os.path.join(args.out, UIF_TRAIN_FILENAME))
   export_uif(test, user2index, item2index, aspect2index, os.path.join(args.out, UIF_TEST_FILENAME))
-  export_uifo(train, user2index, item2index, aspect2index, opinion2index, os.path.join(args.out, UIFO_TRAIN_FILENAME))
-  export_uifo(test, user2index, item2index, aspect2index, opinion2index, os.path.join(args.out, UIFO_TEST_FILENAME))
+  export_positive_uifo(train, user2index, item2index, aspect2index, opinion2index, os.path.join(args.out, UIFO_TRAIN_FILENAME))
+  export_positive_uifo(test, user2index, item2index, aspect2index, opinion2index, os.path.join(args.out, UIFO_TEST_FILENAME))
+  print('Done')
 
 if __name__ == '__main__':
   main(parse_args())
