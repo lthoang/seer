@@ -14,7 +14,6 @@ def parse_arguments():
   parser.add_argument('-o', '--out', type=str, default='dist/mter_result', help='Ouput directory')
   parser.add_argument('-e', '--epoch', type=int, default=10000, help='Max number of sweeps over the dataset to train')
   parser.add_argument('-rs', '--randomSeed', type=int, default=109, help='Random seed')
-  parser.add_argument('--debug', action='store_true', help='Debuging mode, print out intermediate results')
   return parser.parse_args()
 
 cases = {
@@ -311,8 +310,44 @@ class Mter():
     return self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2
 
 class MterOutputParser():
-  def __init__(self, indir):
-    pass
+  def __init__(self, index_path='./data', mter_path='./data/mter_result', case=5):
+    self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
+    self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
+    self.aspect2index = load_dict(os.path.join(index_path, ASPECT_DICT_FILENAME))
+    self.opinion2index = load_dict(os.path.join(index_path, OPINION_DICT_FILENAME))
+    self.G1 = load_dense_tensor(os.path.join(mter_path, 'G1'))
+    self.G2 = load_dense_tensor(os.path.join(mter_path, 'G2'))
+    self.G3 = load_dense_tensor(os.path.join(mter_path, 'G3'))
+    self.U0 = load_dense_matrix(os.path.join(mter_path, 'U0'))
+    self.U1 = load_dense_matrix(os.path.join(mter_path, 'U1'))
+    self.U2 = load_dense_matrix(os.path.join(mter_path, 'U2'))
+    self.I0 = load_dense_matrix(os.path.join(mter_path, 'I0'))
+    self.I1 = load_dense_matrix(os.path.join(mter_path, 'I1'))
+    self.I2 = load_dense_matrix(os.path.join(mter_path, 'I2'))
+    self.F0 = load_dense_matrix(os.path.join(mter_path, 'F0'))
+    self.F1 = load_dense_matrix(os.path.join(mter_path, 'F1'))
+    self.F2 = load_dense_matrix(os.path.join(mter_path, 'F2'))
+    self.F3 = load_dense_matrix(os.path.join(mter_path, 'F3'))
+    self.W0 = load_dense_matrix(os.path.join(mter_path, 'W0'))
+    self.W1 = load_dense_matrix(os.path.join(mter_path, 'W1'))
+    self.W2 = load_dense_matrix(os.path.join(mter_path, 'W2'))
+    self.case = case
+    self.U_task1 = np.concatenate((self.U0,self.U1),axis=1)
+    self.U_task2 = np.concatenate((self.U0,self.U2),axis=1)
+    self.I_task1 = np.concatenate((self.I0,self.I1),axis=1)
+    self.I_task2 = np.concatenate((self.I0,self.I2),axis=1)
+    self.F_task1 = np.concatenate((self.F0,self.F1),axis=1)
+    self.F_task2_u = np.concatenate((self.F0,self.F2),axis=1)
+    self.F_task2_i = np.concatenate((self.F0,self.F3),axis=1)
+    self.W_task2_u = np.concatenate((self.W0,self.W1),axis=1)
+    self.W_task2_i = np.concatenate((self.W0,self.W2),axis=1)
+
+  def getAspectScore(self, key):
+    user_id = self.user2index[key[0]]
+    item_id = self.item2index[key[1]]
+    aspect_id = self.aspect2index[key[2]]
+    aspect_v = multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])
+    return aspect_v[aspect_id]
 
 def get_data(path, n_user, n_item, n_aspect, n_opinion, N=5):
   uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
@@ -385,7 +420,6 @@ def get_uifo_data(path, n_user, n_item, n_aspect, n_opinion, N):
 
 def main(args):
   random.seed(args.randomSeed)
-  indir = args.indir
   if not os.path.exists(args.out):
     os.makedirs(args.out)
   max_iter = args.epoch
@@ -417,7 +451,9 @@ def main(args):
   export_dense_matrix(W0, os.path.join(args.out, 'W0'))
   export_dense_matrix(W1, os.path.join(args.out, 'W1'))
   export_dense_matrix(W2, os.path.join(args.out, 'W2'))
-  print('Done')
+  print('Done export')
+  # print('Test load exported data')
+  # parser = MterOutputParser(args.indir, args.out)
 
 if __name__ == '__main__':
   main(parse_arguments())
