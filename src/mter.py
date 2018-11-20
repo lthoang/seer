@@ -12,7 +12,7 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist/mter_result', help='Ouput directory')
-  parser.add_argument('-e', '--epoch', type=int, default=10000, help='Max number of sweeps over the dataset to train')
+  parser.add_argument('-e', '--epoch', type=int, default=100000, help='Max number of sweeps over the dataset to train')
   parser.add_argument('-rs', '--randomSeed', type=int, default=109, help='Random seed')
   return parser.parse_args()
 
