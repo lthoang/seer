@@ -6,16 +6,16 @@ from tqdm import tqdm
 from chainer import cuda
 import collections
 from util import readline_gzip, readline, load_count, unique, to_dict, to_one_hot
-from defs import Toks, WORD_COUNTS_FILENAME, ASPECT_COUNTS_FILENAME, OPINION_COUNTS_FILENAME, TRAIN_FILENAME, VALIDATION_FILENAME, TEST_FILENAME, SENT_COUNTS_FILENAME
+from defs import *
 
 class DataLoader():
   sent_counts_filename = SENT_COUNTS_FILENAME
-  def __init__(self, args, rating_as_sentiment=False):
+  def __init__(self, args, src_aspect_score=''):
     self.args = args
     self.path = args.indir
     self.trimfreq = args.trimfreq
     self.trimmed_word2count, self.word2index, self.index2word, self.aspect2index, self.opinion2index = self.read_and_trim_vocab(self.path, self.trimfreq)
-    self.rating_as_sentiment = rating_as_sentiment
+    self.src_aspect_score = src_aspect_score if src_aspect_score in SOURCE_ASPECT_SCORE.values() else 'aspect_score_efm'
     self.train_file = os.path.join(self.path, TRAIN_FILENAME)
     self.validation_file = os.path.join(self.path, VALIDATION_FILENAME)
     self.test_file = os.path.join(self.path, TEST_FILENAME)
@@ -63,12 +63,9 @@ class DataLoader():
           else:
             ind = self.word2index['<UNK>']
           sent_inds.append(ind)
-        if self.rating_as_sentiment:
-          score = float(row['overall'])
-        else:
-          score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+        score = float(row[self.src_aspect_score]) if len(row[self.src_aspect_score].strip()) > 0 else 0.0
         aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
-        aspect1hot = to_one_hot(aspect_index, len(self.aspect2index), score)
+        aspect1hot = to_one_hot(aspect_index, len(self.aspect2index))
         data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
         data_by_sentence_len[row['sentence_len']]['scores'].append([score])
         data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
@@ -110,10 +107,7 @@ class DataLoader():
         else:
           ind = word2index['<UNK>']
         sent_inds.append(ind)
-      if self.rating_as_sentiment:
-        score = float(row['overall'])
-      else:
-        score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+      score = float(row[self.src_aspect_score]) if len(row[self.src_aspect_score].strip()) > 0 else 0.0
       aspect_index = self.aspect2index[row['aspect']] if row['aspect'] in self.aspect2index else self.aspect2index['<UNK>']
       aspect1hot = to_one_hot(aspect_index, len(self.aspect2index))
       batch['sentences'].append(sent_inds)
