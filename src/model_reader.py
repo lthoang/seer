@@ -48,16 +48,16 @@ class ModelReader():
     aspect_opinions = load_json(aspect_opinions_file)
 
     n_vocab = max(word2index.values()) + 1
-    n_aspect = 1 if params['model_type'] == 'sc2v' else max(aspect2index.values()) + 1
+    n_aspect = 1 if params['model_type'] in ['sc2v', 'sc2v-mter'] else max(aspect2index.values()) + 1
 
     cs = [1 for _ in range(len(word2index))] # dummy word counts - not used for eval
     loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM) # dummy loss func - not used for eval
 
     if params['model_type'] == 'c2v':
       model = Context2Vec(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'aoc2v', 'rasc2v']:
+    elif params['model_type'] in ['ac2v', 'sc2v', 'sc2v-mter', 'asc2v', 'asc2v-mter', 'aoc2v', 'rasc2v']:
       model = AspectSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
-    elif params['model_type'] == 'c2vas':
+    elif params['model_type'] in ['c2vas']:
       model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data

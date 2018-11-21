@@ -1,25 +1,25 @@
 import pdb
-import os
-import argparse
-import csv
 from tqdm import tqdm
-import numpy as np
 from chainer.backends import cuda
 from model_reader import ModelReader
 from random_seed import set_random_seed
-from defs import Toks, RESULT_FILENAME, FULL_TEST_RESULTS_FILENAME, RANKING_FILENAME
-import metrics
-import math
-from util import to_one_hot, flatten_json, dict_to_csv, dump_json
+from defs import *
+from util import *
 from nltk.corpus import wordnet as wn
 from itertools import chain
 from functools import partial
 from cachetools import cached
 from cachetools.keys import hashkey
+import metrics
+import os
+import argparse
+import csv
+import numpy as np
+import math
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
-  parser.add_argument('-i', '--input', default='data/text_completion/test.csv', help='Input data file')
+  parser.add_argument('-i', '--input', default='data/test.csv', help='Input data file')
   parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
   parser.add_argument('-o', '--out', default='result', help='Output result directory')
@@ -64,7 +64,7 @@ def paramskey(*args, env={}, **kwargs):
   key = tuple(key) + tuple(env.items())
   return key
 
-@cached(cache={}, key=paramskey)
+# @cached(cache={}, key=paramskey)
 def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
   word_index = word2index[word] if word in word2index else word2index['<UNK>']
   similarity = w.dot(w[word_index])
@@ -76,11 +76,11 @@ def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
     if len(similarWords) == top_k: break
   return similarWords
 
-@cached(cache={}, key=partial(hashkey, 'getSentenceVector'))
+# @cached(cache={}, key=paramskey)
 def getSentenceVector(sentence, word2index):
   return [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
 
-@cached(cache={}, key=partial(hashkey, 'getCandidates'))
+# @cached(cache={}, key=paramskey)
 def getCandidates(model_reader, strategy, aspect, top_k=5, xp=np):
   w = model_reader.w
   word2index = model_reader.word2index
@@ -98,11 +98,11 @@ def getCandidates(model_reader, strategy, aspect, top_k=5, xp=np):
   index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
   return w_candidate2index, index2candidate
 
-@cached(cache={})
+# @cached(cache={})
 def getAllOpinions(opinion2index):
   return set(opinion2index.keys())
 
-@cached(cache={}, key=paramskey)
+# @cached(cache={}, key=paramskey)
 def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
   w = model_reader.w
   word2index = model_reader.word2index
@@ -121,7 +121,7 @@ def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
     candidates |= expand_candidates
   return candidates
 
-@cached(cache={}, key=partial(hashkey, 'getTargetWords'))
+# @cached(cache={}, key=partial(hashkey, 'getTargetWords'))
 def getTargetWords(opinion, strategy):
   if 'synonym' in strategy:
     target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
@@ -129,7 +129,7 @@ def getTargetWords(opinion, strategy):
     target_words = [opinion]
   return target_words
 
-@cached(cache={}, key=partial(hashkey, 'getInput'))
+# @cached(cache={}, key=paramskey)
 def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
   word2index = model_reader.word2index
   aspect2index = model_reader.aspect2index
@@ -141,9 +141,9 @@ def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
     aspect_id = aspect2index[aspect if aspect in aspect2index else '<UNK>']
     if model_reader.params['model_type'] in ['ac2v']:
       aspect_v = to_one_hot(aspect_id, n_aspect, 1)
-    elif model_reader.params['model_type'] in ['sc2v']:
+    elif model_reader.params['model_type'] in ['sc2v', 'sc2v-mter']:
       aspect_v = [score]
-    elif model_reader.params['model_type'] in ['asc2v']:
+    elif model_reader.params['model_type'] in ['asc2v', 'asc2v-mter']:
       aspect_v = to_one_hot(aspect_id, n_aspect, score)
     elif model_reader.params['model_type'] in ['aoc2v']:
       aspect_v = to_one_hot(aspect_id, n_aspect, rating)
@@ -152,7 +152,7 @@ def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
     x = (sentence_v, opinion_pos, aspect_v)
   return x
 
-@cached(cache={}, key=partial(hashkey, 'processInput'))
+# @cached(cache={}, key=paramskey)
 def processInput(sentence, opinion_pos, opinion, aspect, score, rating, model_reader, strategy, expand_top_k, xp):
   x = getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader)
   w_candidates, index2candidate = getCandidates(model_reader, strategy, aspect, expand_top_k, xp)
@@ -168,7 +168,8 @@ def test(path, model_reader, top_k, gpu, strategy, expand_top_k):
     reader = csv.DictReader(f)
     for row in tqdm(reader, desc=path):
       sentence, opinion_pos, opinion, aspect, rating = row['sentence'], int(row['opinion_pos']), row['opinion'], row['aspect'], float(row['overall'])
-      score = float(row['score']) if len(row['score'].strip()) > 0 else 0.0
+      src_aspect_score = SOURCE_ASPECT_SCORE[model_reader.params['model_type']] if model_reader.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
+      score = float(row[src_aspect_score]) if len(row[src_aspect_score].strip()) > 0 else 0.0
       x, target_words, w_candidates, index2candidate = processInput(sentence, opinion_pos, opinion, aspect, score, rating, model_reader, strategy, expand_top_k, xp)
       words, sim_scores, rank = predict_top_k(x, target_words, w_candidates, index2candidate, model_reader.model, top_k)
       rankings.append(rank)

@@ -118,9 +118,9 @@ class SentimentSentenceIterator(chainer.dataset.Iterator):
     df_sentences = np.array(self.current_df['sentences']).astype(np.int32)
     if self.args.context == 'ac2v':
       df_sentiments = np.array(self.current_df['aspect1hot']).astype(np.float32)
-    elif self.args.context == 'sc2v':
+    elif self.args.context in ['sc2v', 'sc2v-mter']:
       df_sentiments = np.array(self.current_df['scores']).astype(np.float32)
-    elif self.args.context in ['asc2v', 'aoc2v', 'c2vas']:
+    elif self.args.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
       df_sentiments = np.array(self.current_df['aspect_senti']).astype(np.float32)
     elif self.args.context in ['rasc2v']:
       df_sentiments = np.array(self.current_df['random_aspect_senti']).astype(np.float32)
@@ -188,9 +188,9 @@ class SentimentSentenceDynamicIterator(chainer.dataset.Iterator):
     sentences = np.array(self.current_data['sentences']).astype(np.int32)
     if self.args.context == 'ac2v':
       sentiments = np.array(self.current_data['aspect1hot']).astype(np.float32)
-    elif self.args.context == 'sc2v':
+    elif self.args.context in ['sc2v', 'sc2v-mter']:
       sentiments = np.array(self.current_data['scores']).astype(np.float32)
-    elif self.args.context in ['asc2v', 'aoc2v', 'c2vas']:
+    elif self.args.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
       sentiments = np.array(self.current_data['aspect_senti']).astype(np.float32)
     elif self.args.context in ['rasc2v']:
       sentiments = np.array(self.current_data['random_aspect_senti']).astype(np.float32)
