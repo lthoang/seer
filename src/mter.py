@@ -6,7 +6,6 @@ from autograd import grad
 import random
 from tqdm import tqdm
 import pdb
-debug = False
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
@@ -54,7 +53,6 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   for kkk in range(element_max_iter):
     [key] = random.sample(element_list_useritemf,1)
     index = get_index(key)
-    # pdb.set_trace()
     tensor_value1 = np.einsum(cases[case]['H_sub'], G1[0:U0_dim], U0[index[0]]) + np.einsum(cases[case]['H_sub'], G1[U0_dim:(U0_dim+U1_dim)], U1[index[0]])
     tensor_value2 = np.einsum(cases[case]['HA_sub'], tensor_value1[0:I0_dim], I0[index[1]]) + np.einsum(cases[case]['HA_sub'], tensor_value1[I0_dim:(I0_dim+I1_dim)], I1[index[1]])
     tensor_value = np.einsum(cases[case]['HAT_sub'], tensor_value2[0:F0_dim], F0[index[2]]) + np.einsum(cases[case]['HAT_sub'], tensor_value2[F0_dim:(F0_dim+F1_dim)], F1[index[2]])
@@ -143,11 +141,11 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   #error_reg += np.sqrt((error ** 2).mean())
   #return error1
 
-  # print('Least square1:', error_square1)
-  # print('Least square2:', error_square2)  
-  # print('Least square3:', error_square3) 
-  # print('BPR:', error_BPR)
-  # print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
+  print('Least square1:', error_square1)
+  print('Least square2:', error_square2)  
+  print('Least square3:', error_square3) 
+  print('BPR:', error_BPR)
+  print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
   return error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR + lmd_reg*error_reg
 
 class Mter():
@@ -342,23 +340,22 @@ class MterOutputParser():
     self.W_task2_u = np.concatenate((self.W0,self.W1),axis=1)
     self.W_task2_i = np.concatenate((self.W0,self.W2),axis=1)
 
-  def getAspectScore(self, key):
+  def getAspectVector(self, key):
     user_id = self.user2index[key[0]]
     item_id = self.item2index[key[1]]
+    return multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])
+
+  def getAspectScore(self, key):
     aspect_id = self.aspect2index[key[2]]
-    aspect_v = multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])
+    aspect_v = self.getAspectVector(key)
     return aspect_v[aspect_id]
 
 def get_data(path, n_user, n_item, n_aspect, n_opinion, N=5):
+  data = {}
   uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
   uifo_file = os.path.join(path, UIFO_TRAIN_FILENAME)
-  uif, overall_ratings = get_uif_data(uif_file, n_user, n_item, n_aspect, N)
-  ufo, ifo = get_uifo_data(uifo_file, n_user, n_item, n_aspect, n_opinion, N)
-  data = {}
-  data['uif'] = uif
-  data['rating'] = overall_ratings
-  data['ufo'] = ufo
-  data['ifo'] = ifo
+  data['uif'], data['rating'] = get_uif_data(uif_file, n_user, n_item, n_aspect, N)
+  data['ufo'], data['ifo'] = get_uifo_data(uifo_file, n_user, n_item, n_aspect, n_opinion, N)
   return data
 
 def get_index(key):
