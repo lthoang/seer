@@ -26,7 +26,7 @@ def export_text_completion_data(profile, efm_parser, mter_parser, path):
   df['aspect_score_mter'] = df['uif'].map(mter_parser.getAspectScore)
   df = df.drop(columns=['item-aspect', 'uif'])
   df.to_csv(path, index=False)
-  print('Done export sentires data to', path)
+  print('Done export data to', path)
 
 def get_efm_aspect_scores(efm_parser):
   item2index = efm_parser.item2index
