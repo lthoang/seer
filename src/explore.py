@@ -69,6 +69,7 @@ def main(args):
   xp = cuda.cupy if args.gpu >= 0 else np
 
   model_reader = ModelReader(args.model, -1)
+  print(model_reader.params)
 
   while True:
     try:

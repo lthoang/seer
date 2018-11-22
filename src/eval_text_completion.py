@@ -59,12 +59,13 @@ def get_results(rankings, recall_at=[1,3,5,10]):
   return results
 
 def paramskey(*args, env={}, **kwargs):
-  key = [arg for arg in args if isinstance(arg, (str, int))]
+  key = [hashkey(*args, **kwargs)]
+  key += [arg for arg in args if isinstance(arg, (str, int))]
   key += [arg for arg in kwargs if isinstance(arg, (str, int))]
-  key = tuple(key) + tuple(env.items())
+  key = str(tuple(key) + tuple(sorted(env.items())))
   return key
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
   word_index = word2index[word] if word in word2index else word2index['<UNK>']
   similarity = w.dot(w[word_index])
@@ -76,11 +77,11 @@ def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
     if len(similarWords) == top_k: break
   return similarWords
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def getSentenceVector(sentence, word2index):
   return [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def getCandidates(model_reader, strategy, aspect, top_k=5, xp=np):
   w = model_reader.w
   word2index = model_reader.word2index
@@ -98,11 +99,11 @@ def getCandidates(model_reader, strategy, aspect, top_k=5, xp=np):
   index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
   return w_candidate2index, index2candidate
 
-# @cached(cache={})
+@cached(cache={}, key=paramskey)
 def getAllOpinions(opinion2index):
   return set(opinion2index.keys())
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
   w = model_reader.w
   word2index = model_reader.word2index
@@ -121,7 +122,7 @@ def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
     candidates |= expand_candidates
   return candidates
 
-# @cached(cache={}, key=partial(hashkey, 'getTargetWords'))
+@cached(cache={}, key=paramskey)
 def getTargetWords(opinion, strategy):
   if 'synonym' in strategy:
     target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
@@ -129,7 +130,7 @@ def getTargetWords(opinion, strategy):
     target_words = [opinion]
   return target_words
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
   word2index = model_reader.word2index
   aspect2index = model_reader.aspect2index
@@ -152,7 +153,7 @@ def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
     x = (sentence_v, opinion_pos, aspect_v)
   return x
 
-# @cached(cache={}, key=paramskey)
+@cached(cache={}, key=paramskey)
 def processInput(sentence, opinion_pos, opinion, aspect, score, rating, model_reader, strategy, expand_top_k, xp):
   x = getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader)
   w_candidates, index2candidate = getCandidates(model_reader, strategy, aspect, expand_top_k, xp)
