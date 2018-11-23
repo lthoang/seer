@@ -5,10 +5,8 @@ from defs import RESULT_FILENAME
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
-  parser.add_argument('-i', '--indir', default='result')
+  parser.add_argument('-i', '--indirs', default='result/path1,result/path2')
   parser.add_argument('-o', '--out', default='result')
-  parser.add_argument('-s', '--subdir', default='')
-  parser.add_argument('-c', '--contexts', default='c2v,ac2v,sc2v,asc2v,rasc2v,aoc2v')
   args = parser.parse_args()
   print('')
   return args
@@ -17,23 +15,21 @@ def main():
   args = parse_arguments()
   if not os.path.exists(args.out):
     os.makedirs(args.out)
-  headers = ['context', 'recalls_1', 'recalls_3', 'recalls_5', 'recalls_10', 'recalls_20', 'recalls_30', 'recalls_50', 'recalls_100', 'mrr']
-  contexts = args.contexts.split(',')
-  directory = args.indir
-  result_filename = RESULT_FILENAME
+  headers = ['R@1', 'R@3', 'R@5', 'R@10', 'R@20', 'R@30', 'R@50', 'R@100', 'mrr']
+  directories = args.indirs.split(',')
 
   report = pd.DataFrame(columns=headers)
 
-  for context in contexts:
-    result_path = os.path.join(directory, context, args.subdir, result_filename)
+  for directory in directories:
+    result_path = os.path.join(directory, RESULT_FILENAME)
     if os.path.exists(result_path):
       df = pd.read_csv(result_path)
       for i, r in df.iterrows():
-        df_temp = pd.DataFrame([[context] + r.tolist()], columns=headers)
+        df_temp = pd.DataFrame([r.tolist()], columns=headers)
         report = report.append(df_temp)
     else:
       print('WARN - File not found {}'.format(result_path))
-      report = report.append(pd.DataFrame([[context] + [None] * (len(headers) - 1)], columns=headers))
+      report = report.append(pd.DataFrame([[None] * (len(headers))], columns=headers))
 
   report.to_csv(os.path.join(args.out, 'report.csv'), index=False)
 
