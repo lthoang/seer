@@ -37,12 +37,10 @@ def to_dict(values):
     value2index[item] = i
   return value2index
 
-def save_dict(values, path):
-  value2index = {}
+def save_dict(value2index, path):
   with open(path, 'w') as f:
-    for i, item in enumerate(unique(values)):
-      value2index[item] = i
-      f.write('%s %d\n' % (item, i))
+    for value, index in value2index.items():
+      f.write('%s %d\n' % (value, index))
   return value2index
 
 def load_dict(path, sep=None):
@@ -63,12 +61,14 @@ def save_count(values, path):
       f.write('%s %d\n' % (w, count))
   return counts
 
-def load_count(path, sep=None):
+def load_count(path, sep=None, dtypeKey=''):
   counts = Counter()
   with open(path, 'r') as f:
     for line in f:
       try:
         [w, count] = line.strip().split(sep)
+        if dtypeKey == 'int':
+          w = int(w)
         counts[w] = int(count)
       except:
         print('WARN - skipping invalid line: {}'.format(line), sys.exc_info())

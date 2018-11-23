@@ -9,8 +9,10 @@ from util import load_dict, load_json
 from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
 class ModelReader():
-  def __init__(self, config_file, gpu=-1):
+  def __init__(self, config_file, gpu=-1, resume=False, word2count=None):
     self.gpu = gpu
+    self.resume = resume
+    self.word2count = word2count
     self.xp = cuda.cupy if gpu >= 0 else np
     self.params = self.read_config_file(config_file)
     self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
@@ -54,11 +56,11 @@ class ModelReader():
     loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM) # dummy loss func - not used for eval
 
     if params['model_type'] == 'c2v':
-      model = Context2Vec(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+      model = Context2Vec(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
     elif params['model_type'] in ['ac2v', 'sc2v', 'sc2v-mter', 'asc2v', 'asc2v-mter', 'aoc2v', 'rasc2v']:
-      model = AspectSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+      model = AspectSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
     elif params['model_type'] in ['c2vas']:
-      model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, False)
+      model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
     return w, word2index, aspect2index, opinion2index, aspect_opinions, model

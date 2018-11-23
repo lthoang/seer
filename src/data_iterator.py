@@ -97,8 +97,8 @@ class SentenceDynamicIterator(chainer.dataset.Iterator):
     self.is_new_epoch = serializer('is_new_epoch', self.is_new_epoch)
 
 class SentimentSentenceIterator(chainer.dataset.Iterator):
-  def __init__(self, args, dataset, batchsize, repeat=True):
-    self.args = args
+  def __init__(self, context, dataset, batchsize, repeat=True):
+    self.context = context
     self.dataset = dataset
     self.batchsize = batchsize
     self._repeat = repeat
@@ -116,13 +116,13 @@ class SentimentSentenceIterator(chainer.dataset.Iterator):
 
   def get_df(self):
     df_sentences = np.array(self.current_df['sentences']).astype(np.int32)
-    if self.args.context == 'ac2v':
+    if self.context == 'ac2v':
       df_sentiments = np.array(self.current_df['aspect1hot']).astype(np.float32)
-    elif self.args.context in ['sc2v', 'sc2v-mter']:
+    elif self.context in ['sc2v', 'sc2v-mter']:
       df_sentiments = np.array(self.current_df['scores']).astype(np.float32)
-    elif self.args.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
+    elif self.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
       df_sentiments = np.array(self.current_df['aspect_senti']).astype(np.float32)
-    elif self.args.context in ['rasc2v']:
+    elif self.context in ['rasc2v']:
       df_sentiments = np.array(self.current_df['random_aspect_senti']).astype(np.float32)
     return df_sentences, df_sentiments
 
@@ -168,8 +168,8 @@ class SentimentSentenceIterator(chainer.dataset.Iterator):
     self.is_new_epoch = serializer('is_new_epoch', self.is_new_epoch)
 
 class SentimentSentenceDynamicIterator(chainer.dataset.Iterator):
-  def __init__(self, args, data_loader, batchsize, repeat=True):
-    self.args = args
+  def __init__(self, context, data_loader, batchsize, repeat=True):
+    self.context = context
     self.data_loader = data_loader
     self.batchsize = batchsize
     self.data_loader.open(batchsize)
@@ -186,13 +186,13 @@ class SentimentSentenceDynamicIterator(chainer.dataset.Iterator):
       raise StopIteration
 
     sentences = np.array(self.current_data['sentences']).astype(np.int32)
-    if self.args.context == 'ac2v':
+    if self.context == 'ac2v':
       sentiments = np.array(self.current_data['aspect1hot']).astype(np.float32)
-    elif self.args.context in ['sc2v', 'sc2v-mter']:
+    elif self.context in ['sc2v', 'sc2v-mter']:
       sentiments = np.array(self.current_data['scores']).astype(np.float32)
-    elif self.args.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
+    elif self.context in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
       sentiments = np.array(self.current_data['aspect_senti']).astype(np.float32)
-    elif self.args.context in ['rasc2v']:
+    elif self.context in ['rasc2v']:
       sentiments = np.array(self.current_data['random_aspect_senti']).astype(np.float32)
     self.current_data_count += len(sentences) * len(sentences[0])
     self.current_data = next(self.df)
