@@ -1,10 +1,10 @@
-import chainer
+from defs import Toks
 from chainer import functions as F
 from chainer import links as L
-import chainer.initializers as I
 from chainer import reporter, Variable
+import chainer.initializers as I
+import chainer
 import math
-from defs import Toks
 
 class Context2Vec(chainer.Chain):
   """
@@ -101,10 +101,15 @@ class Context2Vec(chainer.Chain):
   def get_context_vector(self, x):
     sent, position = x
     self.reset_state()
-    sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
+    position = self.xp.asarray(position, dtype=self.xp.int32).tolist()
     sent_y = self._contexts_rep(sent_arr)
-    return sent_y[position].data[0]
+
+    context_vec = []
+    for p, i in zip(position, range(len(position))):
+      context_vec.append(sent_y[p].data[i])
+
+    return context_vec
 
 class AspectSentiContext2Vec(chainer.Chain):
   """
@@ -213,12 +218,16 @@ class AspectSentiContext2Vec(chainer.Chain):
   def get_context_vector(self, x):
     sent, position, aspect_senti = x
     self.reset_state()
-    sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
-    aspect_senti = [aspect_senti]
+    position = self.xp.asarray(position, dtype=self.xp.int32).tolist()
     aspect_senti_arr = self.xp.asarray(aspect_senti, dtype=self.xp.float32)
     sent_y = self._contexts_rep(sent_arr, aspect_senti_arr)
-    return sent_y[position].data[0]
+
+    context_vec = []
+    for p, i in zip(position, range(len(position))):
+      context_vec.append(sent_y[p].data[i])
+
+    return context_vec
 
 class Context2VecAspectSenti(chainer.Chain):
   """
@@ -319,9 +328,13 @@ class Context2VecAspectSenti(chainer.Chain):
   def get_context_vector(self, x):
     sent, position, aspect_senti = x
     self.reset_state()
-    sent = [sent] # used for eval - no minibatching here for now
     sent_arr = self.xp.asarray(sent, dtype=self.xp.int32)
-    aspect_senti = [aspect_senti]
+    position = self.xp.asarray(position, dtype=self.xp.int32).tolist()
     aspect_senti_arr = self.xp.asarray(aspect_senti, dtype=self.xp.float32)
     sent_y = self._contexts_rep(sent_arr, aspect_senti_arr)
-    return sent_y[position].data[0]
+
+    context_vec = []
+    for p, i in zip(position, range(len(position))):
+      context_vec.append(sent_y[p].data[i])
+
+    return context_vec

@@ -10,7 +10,7 @@ import numpy as np
 
 class DataLoader():
   sent_counts_filename = SENT_COUNTS_FILENAME
-  def __init__(self, path, word2count, word2index, aspect2index, opinion2index, aspect_opinions={}, src_aspect_score=''):
+  def __init__(self, path, word2count, word2index, aspect2index, opinion2index, aspect_opinions={}, src_aspect_score='aspect_score_efm'):
     self.path = path
     self.word2count = word2count
     self.total_words = sum(word2count.values())
@@ -19,7 +19,7 @@ class DataLoader():
     self.aspect2index = aspect2index
     self.opinion2index = aspect2index
     self.aspect_opinions = aspect_opinions
-    self.src_aspect_score = src_aspect_score if src_aspect_score in SOURCE_ASPECT_SCORE.values() else 'aspect_score_efm'
+    self.src_aspect_score = src_aspect_score
     self.fds = []
 
   def data_group_by_sentence_len(self, data_file_path):
@@ -28,7 +28,7 @@ class DataLoader():
       reader = csv.DictReader(f)
       for row in tqdm(reader, desc='Read data from {} into memory'.format(data_file_path)):
         if row['sentence_len'] not in data_by_sentence_len.keys():
-          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+          data_by_sentence_len[row['sentence_len']] = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'opinions_w': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
         sent_words = row['sentence'].split()
         assert(len(sent_words) > 1)
         sent_inds = []
@@ -43,25 +43,25 @@ class DataLoader():
         aspect1hot = to_one_hot(aspect_index, len(self.aspect2index))
         data_by_sentence_len[row['sentence_len']]['sentences'].append(sent_inds)
         data_by_sentence_len[row['sentence_len']]['scores'].append([score])
-        data_by_sentence_len[row['sentence_len']]['aspects'].append([row['aspect']])
-        data_by_sentence_len[row['sentence_len']]['aspects_pos'].append([row['aspect_pos']])
+        data_by_sentence_len[row['sentence_len']]['aspects'].append(row['aspect'])
+        data_by_sentence_len[row['sentence_len']]['aspects_pos'].append(row['aspect_pos'])
         aspect_w = self.word2index[row['aspect']] if row['aspect'] in self.word2index else self.word2index['<UNK>']
         data_by_sentence_len[row['sentence_len']]['aspects_w'].append(aspect_w)
         # data_by_sentence_len[row['sentence_len']]['aspect_ids'].append([aspect_index])
         data_by_sentence_len[row['sentence_len']]['aspect1hot'].append(aspect1hot)
         data_by_sentence_len[row['sentence_len']]['aspect_senti'].append(aspect1hot * score)
         data_by_sentence_len[row['sentence_len']]['random_aspect_senti'].append(to_one_hot(np.random.choice(len(self.aspect2index)), len(self.aspect2index), np.random.random(1).astype(np.float32) * 4 + 1)) # score range from 1 to 5)
-        data_by_sentence_len[row['sentence_len']]['opinions'].append([row['opinion']])
-        data_by_sentence_len[row['sentence_len']]['opinions_pos'].append([row['opinion_pos']])
-        # data_by_sentence_len[row['sentence_len']]['item_ids'].append([row['asin']])
-        # data_by_sentence_len[row['sentence_len']]['user_ids'].append([row['reviewerID']])
-        data_by_sentence_len[row['sentence_len']]['ratings'].append([row['overall']])
+        data_by_sentence_len[row['sentence_len']]['opinions'].append(row['opinion'])
+        data_by_sentence_len[row['sentence_len']]['opinions_pos'].append(row['opinion_pos'])
+        opinion_w = self.word2index[row['opinion']] if row['opinion'] in self.word2index else self.word2index['<UNK>']
+        data_by_sentence_len[row['sentence_len']]['opinions_w'].append(opinion_w)
+        # data_by_sentence_len[row['sentence_len']]['item_ids'].append(row['asin'])
+        # data_by_sentence_len[row['sentence_len']]['user_ids'].append(row['reviewerID'])
+        data_by_sentence_len[row['sentence_len']]['ratings'].append(row['overall'])
     return data_by_sentence_len
 
   def get_data(self, data_file_path):
     return self.data_group_by_sentence_len(data_file_path)
-
-
 
   def open(self, batchsize=100):
     self.fds = []
@@ -75,7 +75,7 @@ class DataLoader():
     np.random.shuffle(self.fds)
 
   def read_batch(self, reader, batchsize, word2index):
-    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
+    batch = {'sentences': [], 'scores': [], 'aspects': [], 'aspects_w': [], 'aspects_pos': [], 'aspect_ids': [], 'aspect1hot': [], 'aspect_senti': [], 'random_aspect_senti': [], 'opinions': [], 'opinions_pos': [], 'opinions_w': [], 'item_ids': [], 'user_ids': [], 'ratings': []}
     for row in reader:
       if len(batch['sentences']) >= batchsize: break
       sent_words = row['sentence'].split()
@@ -100,11 +100,13 @@ class DataLoader():
       batch['aspect1hot'].append(aspect1hot)
       batch['aspect_senti'].append(aspect1hot * score)
       batch['random_aspect_senti'].append(to_one_hot(np.random.choice(len(self.aspect2index)), len(self.aspect2index), np.random.random(1).astype(np.float32) * 4 + 1)) # score range from 1 to 5)
-      batch['opinions'].append([row['opinion']])
-      batch['opinions_pos'].append([row['opinion_pos']])
-      # batch['item_ids'].append([row['asin']])
-      # batch['user_ids'].append([row['reviewerID']])
-      batch['ratings'].append([row['overall']])
+      batch['opinions'].append(row['opinion'])
+      batch['opinions_pos'].append(row['opinion_pos'])
+      opinion_w = word2index[row['opinion']] if row['opinion'] in word2index else word2index['<UNK>']
+      batch['opinions_w'].append(opinion_w)
+      # batch['item_ids'].append(row['asin'])
+      # batch['user_ids'].append(row['reviewerID'])
+      batch['ratings'].append(row['overall'])
     return batch
 
   def batch_iter(self, batchsize=100):

@@ -16,7 +16,7 @@ def parse_arguments():
   args = parser.parse_args()
   return args
 
-def corpus_by_sent_length(corpus_dir, corpus_file_path, max_sent_len=128):
+def corpus_by_sent_length(corpus_dir, train_file, max_sent_len=128):
   df = pd.read_csv(corpus_file_path)
   df = df[df['sentence_len'] <= max_sent_len]
 
@@ -71,12 +71,12 @@ def get_aspect_opinions(path):
   return aspect_opinions
 
 def main(args):
-  corpus_dir = args.indir
-  corpus_file_path = os.path.join(corpus_dir, TRAIN_FILENAME)
+  indir = args.indir
+  train_file = os.path.join(indir, TRAIN_FILENAME)
   max_sent_len = args.max_length
   trimfreq = args.trimfreq
   print('Group sentences by length and export')
-  corpus_by_sent_length(corpus_dir, corpus_file_path, max_sent_len)
+  corpus_by_sent_length(indir, train_file, max_sent_len)
   print('Done')
 
 if __name__ == '__main__':

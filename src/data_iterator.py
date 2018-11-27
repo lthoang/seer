@@ -216,3 +216,67 @@ class SentimentSentenceDynamicIterator(chainer.dataset.Iterator):
     self.current_data_count = serializer('current_position', self.current_data_count)
     self.epoch = serializer('epoch', self.epoch)
     self.is_new_epoch = serializer('is_new_epoch', self.is_new_epoch)
+
+class DataIterator(chainer.dataset.Iterator):
+  def __init__(self, dataset, batchsize, repeat=True):
+    self.dataset = dataset
+    self.batchsize = batchsize
+    self._repeat = repeat
+    self.sent_lengths = list(dataset.keys())
+    self.length_order = np.random.permutation(len(self.sent_lengths)).astype(np.int32)
+    self.current_length_pos = 0
+    self.current_df = self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]
+    self.dfs = self.get_dfs()
+    self.df_order = np.random.permutation(len(self.dfs['sentences'])).astype(np.int32)
+    self.current_position = 0
+    self.epoch = 0
+    self.is_new_epoch = False
+    self.total_data_count = sum([len(sub['sentences']) for sub in self.dataset.values()])
+    self.current_data_count = 0
+
+  def get_dfs(self):
+    dfs = {k: np.array(v) for k, v in self.current_df.items() if len(v) > 0}
+    return dfs
+
+  def __next__(self):
+    if not self._repeat and self.epoch > 0:
+      raise StopIteration
+
+    i = self.current_position
+    i_end = i + self.batchsize
+    position = self.df_order[i:i_end]
+
+    batch = {k:v.take(position, 0) for k, v in self.dfs.items()}
+
+    if i_end >= len(self.df_order):
+      self.current_length_pos += 1
+      if self.current_length_pos >= len(self.length_order):
+        np.random.shuffle(self.length_order)
+        self.epoch += 1
+        self.is_new_epoch = True
+        self.current_length_pos = 0
+        self.current_data_count = 0
+      else:
+        self.is_new_epoch = False
+        self.current_data_count += len(position)
+      self.current_df = self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]
+      self.dfs = self.get_dfs()
+
+      self.df_order = np.random.permutation(len(self.dfs['sentences'])).astype(np.int32)
+      self.current_position = 0
+    else:
+      self.is_new_epoch = False
+      self.current_position = i_end
+      self.current_data_count += self.batchsize
+
+    return batch
+
+  @property
+  def epoch_detail(self):
+    return self.epoch + float(self.current_data_count) / self.total_data_count
+
+  def serializer(self, serializer):
+    self.current_data_count = serializer('current_position', self.current_data_count)
+    self.epoch = serializer('epoch', self.epoch)
+    self.is_new_epoch = serializer('is_new_epoch', self.is_new_epoch)
+

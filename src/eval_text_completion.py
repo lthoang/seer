@@ -1,21 +1,24 @@
-import pdb
+from defs import *
+from util import *
 from tqdm import tqdm
 from chainer.backends import cuda
 from model_reader import ModelReader
 from random_seed import set_random_seed
-from defs import *
-from util import *
+from data_loader import DataLoader
+from data_iterator import DataIterator
 from nltk.corpus import wordnet as wn
 from itertools import chain
 from functools import partial
 from cachetools import cached
 from cachetools.keys import hashkey
+from sklearn.metrics.pairwise import cosine_similarity
 import metrics
 import os
 import argparse
 import csv
-import numpy as np
 import math
+import numpy as np
+import pandas as pd
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
@@ -23,6 +26,7 @@ def parse_arguments():
   parser.add_argument('-g', '--gpu', default=-1, type=int, help='GPU device ID')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model info filename')
   parser.add_argument('-o', '--out', default='result', help='Output result directory')
+  parser.add_argument('-b', '--batchsize', type=int, default=100, help='Number of examples in each mini-batch')
   parser.add_argument('-k', '--top_k', default=100, type=int)
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym', 'word-expand', 'synonym-expand', 'aspect-opinion-expand', 'aspect-opinion-synonym-expand', 'aspect-opinion-expand-within-opinions', 'aspect-opinion-synonym-expand-within-opinions'])
@@ -65,8 +69,8 @@ def paramskey(*args, env={}, **kwargs):
   key = str(tuple(key) + tuple(sorted(env.items())))
   return key
 
-@cached(cache={}, key=paramskey)
-def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
+# @cached(cache={}, key=paramskey)
+def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):
   word_index = word2index[word] if word in word2index else word2index['<UNK>']
   similarity = w.dot(w[word_index])
   similarWords = set()
@@ -77,41 +81,16 @@ def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k=5):
     if len(similarWords) == top_k: break
   return similarWords
 
-@cached(cache={}, key=paramskey)
-def getSentenceVector(sentence, word2index):
-  return [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
-
-@cached(cache={}, key=paramskey)
-def getCandidates(model_reader, strategy, aspect, top_k=5, xp=np):
-  w = model_reader.w
-  word2index = model_reader.word2index
-  index2word = model_reader.index2word
-  opinion2index = model_reader.opinion2index
-  aspect_opinions = model_reader.aspect_opinions
-
-  if strategy.startswith(('word', 'synonym')):
-    candidates = getAllOpinions(opinion2index)
-  else:
-    candidates = getCandidatesByAspect(aspect, model_reader, strategy, top_k)
-
-  candidate2wordindex = {c: word2index[c] for c in candidates if c in word2index}
-  w_candidate2index = xp.array([w[i] for i in candidate2wordindex.values()], dtype=xp.float32)
-  index2candidate = {k: v for k, v in enumerate(candidate2wordindex.keys())}
-  return w_candidate2index, index2candidate
-
-@cached(cache={}, key=paramskey)
-def getAllOpinions(opinion2index):
-  return set(opinion2index.keys())
-
-@cached(cache={}, key=paramskey)
-def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
-  w = model_reader.w
-  word2index = model_reader.word2index
-  index2word = model_reader.index2word
-  opinion2index = model_reader.opinion2index
-  aspect_opinions = model_reader.aspect_opinions
+# @cached(cache={}, key=paramskey)
+def getCandidates(aspect, model_reader, strategy, top_k):
   candidates = set(aspect_opinions[aspect] if aspect in aspect_opinions else ['<UNK>'])
+
   if 'expand' in strategy:
+    w = model_reader.w
+    word2index = model_reader.word2index
+    index2word = model_reader.index2word
+    opinion2index = model_reader.opinion2index
+    aspect_opinions = model_reader.aspect_opinions
     expand_candidates = set()
     for candidate in candidates:
       if 'expand-within-opinions' in strategy:
@@ -120,64 +99,69 @@ def getCandidatesByAspect(aspect, model_reader, strategy, top_k):
       else:
         expand_candidates |= getTopKSimilarWordsInSpace(candidate, w, word2index, index2word, top_k)
     candidates |= expand_candidates
+
   return candidates
 
-@cached(cache={}, key=paramskey)
-def getTargetWords(opinion, strategy):
-  if 'synonym' in strategy:
-    target_words = list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(opinion)])) + [opinion]))
-  else:
-    target_words = [opinion]
-  return target_words
-
-@cached(cache={}, key=paramskey)
-def getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader):
+def getCandidateIds(aspect, model_reader, strategy, expand_top_k):
+  candidates = getCandidates(aspect, model_reader, strategy, expand_top_k)
   word2index = model_reader.word2index
-  aspect2index = model_reader.aspect2index
-  sentence_v = [word2index[word] if word in word2index else Toks.UNK for word in sentence.strip().split()]
-  n_aspect = max(aspect2index.values()) + 1
-  if model_reader.params['model_type'] in ['c2v']:
-    x = (sentence_v, opinion_pos)
+  return [word2index[w] for w in candidates]
+
+def getCandidatesByAspect(model_reader, strategy, expand_top_k):
+  word2index = model_reader.word2index
+  opinions = model_reader.opinion2index.keys()
+  aspects = model_reader.aspect2index.keys()
+  if strategy.startswith(('word', 'synonym')):
+    candidates = [word2index[w] for w in opinions if w in word2index]
   else:
-    aspect_id = aspect2index[aspect if aspect in aspect2index else '<UNK>']
-    if model_reader.params['model_type'] in ['ac2v']:
-      aspect_v = to_one_hot(aspect_id, n_aspect, 1)
-    elif model_reader.params['model_type'] in ['sc2v', 'sc2v-mter']:
-      aspect_v = [score]
-    elif model_reader.params['model_type'] in ['asc2v', 'asc2v-mter']:
-      aspect_v = to_one_hot(aspect_id, n_aspect, score)
-    elif model_reader.params['model_type'] in ['aoc2v']:
-      aspect_v = to_one_hot(aspect_id, n_aspect, rating)
-    elif model_reader.params['model_type'] in ['rasc2v']:
-      aspect_v = to_one_hot(np.random.choice(n_aspect), n_aspect, np.random.random(1).astype(np.float32) * 4 + 1) # score range from 1 to 5
-    x = (sentence_v, opinion_pos, aspect_v)
-  return x
+    candidates = {word2index[w]:getCandidateIds(w, model_reader, strategy, expand_top_k) for w in aspects if w in word2index}
+  return candidates
 
-@cached(cache={}, key=paramskey)
-def processInput(sentence, opinion_pos, opinion, aspect, score, rating, model_reader, strategy, expand_top_k, xp):
-  x = getTestInput(sentence, score, rating, opinion_pos, aspect, model_reader)
-  w_candidates, index2candidate = getCandidates(model_reader, strategy, aspect, expand_top_k, xp)
-  target_words = getTargetWords(opinion, strategy)
-  return x, target_words, w_candidates, index2candidate
+# @cached(cache={}, key=paramskey)
+def getTargetWords(targetWord, strategy):
+  targetWords = [targetWord]
+  if 'synonym' in strategy:
+    targetWords += list(set(list(chain.from_iterable([w.lemma_names() for w in wn.synsets(targetWord)]))))
+  return targetWords
 
-def test(path, model_reader, top_k, gpu, strategy, expand_top_k):
+# @cached(cache={}, key=paramskey)
+def getTargetWordIds(targetWord, strategy, word2index):
+  targetWords = getTargetWords(targetWord, strategy)
+  return [word2index[w] for w in targetWords if w in word2index]
+
+def getTargets(model_reader, strategy):
+  word2index = model_reader.word2index
+  opinions = model_reader.opinion2index.keys()
+  return {word2index[targetWord]:getTargetWordIds(targetWord, strategy, word2index) for targetWord in opinions}
+
+def test(batch, model_reader, candidates, targets, top_k, gpu):
   xp = cuda.cupy if gpu >= 0 else np
-  rankings = []
-  full_results = {'expected': [], 'predict': [], 'rank': []}
+  sentences = batch['sentences']
+  positions = batch['opinions_pos']
+  x = (sentences, positions)
+  model_type = model_reader.params['model_type']
+  if model_type in ['ac2v']:
+    x += (batch['aspect1hot'],)
+  elif model_type in ['sc2v', 'sc2v-mter']:
+    x += (batch['scores'],)
+  elif model_type in ['asc2v', 'asc2v-mter', 'aoc2v', 'c2vas']:
+    x += (batch['aspect_senti'],)
+  elif model_type in ['rasc2v']:
+    x += (batch['random_aspect_senti'],)
+  context_v = cuda.to_cpu(model_reader.model.get_context_vector(x))
+  ground_truth = [targets[i] for i in batch['opinions_w']]
 
-  with open(path, 'r') as f:
-    reader = csv.DictReader(f)
-    for row in tqdm(reader, desc=path):
-      sentence, opinion_pos, opinion, aspect, rating = row['sentence'], int(row['opinion_pos']), row['opinion'], row['aspect'], float(row['overall'])
-      src_aspect_score = SOURCE_ASPECT_SCORE[model_reader.params['model_type']] if model_reader.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
-      score = float(row[src_aspect_score]) if len(row[src_aspect_score].strip()) > 0 else 0.0
-      x, target_words, w_candidates, index2candidate = processInput(sentence, opinion_pos, opinion, aspect, score, rating, model_reader, strategy, expand_top_k, xp)
-      words, sim_scores, rank = predict_top_k(x, target_words, w_candidates, index2candidate, model_reader.model, top_k)
-      rankings.append(rank)
-      full_results['expected'].append(target_words)
-      full_results['predict'].append(words)
-      full_results['rank'].append(rank)
-  return rankings, full_results
+  rankings = []
+  if isinstance(candidates, list):
+    w = cuda.to_cpu(model_reader.w[candidates])
+    similarity = cosine_similarity(context_v, w)
+    ranked_candidates = np.array(candidates).take((-similarity).argsort())
+    for target, ranked in zip(ground_truth, ranked_candidates):
+      rankings.append(min([ranked.tolist().index(k) + 1 for k in target]))
+  else:
+    # TODO: implement for other strategy
+    pass
+  return rankings
 
 def main(args):
   if not os.path.exists(args.out):
@@ -187,15 +171,30 @@ def main(args):
     cuda.get_device(args.gpu).use()
   set_random_seed(args.random_seed, (args.gpu,))
 
+  strategy = args.strategy
   top_k = args.top_k
   recall_at = [int(k) for k in args.recall_at.split(',')]
   model_reader = ModelReader(args.model, args.gpu)
 
-  rankings, full_results = test(args.input, model_reader, top_k, args.gpu, args.strategy, args.expand_top_k)
+  data_loader = DataLoader('', {}, model_reader.word2index, model_reader.aspect2index, model_reader.opinion2index, model_reader.aspect_opinions, model_reader.src_aspect_score)
+  test_data = data_loader.get_data(args.input)
+  data_iter = DataIterator(test_data, args.batchsize, False)
 
-  dump_json(rankings, os.path.join(args.out, RANKING_FILENAME))
-  if args.debug:
-    dump_json(full_results, os.path.join(args.out, FULL_TEST_RESULTS_FILENAME))
+  word2index = model_reader.word2index
+  opinion2index = model_reader.opinion2index
+  aspect2index = model_reader.aspect2index
+
+  candidates = getCandidatesByAspect(model_reader, strategy, args.expand_top_k)
+  targets = getTargets(model_reader, strategy)
+
+  rankings = []
+  try:
+    while True:
+      next_batch = data_iter.next()
+      rankings += test(next_batch, model_reader, candidates, targets, top_k, args.gpu)
+  except StopIteration:
+    print('Done')
+
   results = get_results(rankings, recall_at)
   results = flatten_json(results)
 

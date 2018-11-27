@@ -1,12 +1,12 @@
+from util import load_dict, load_json
+from defs import *
+from nn import *
+from chainer.backends import cuda
 import os
 import numpy as np
 import chainer
-from chainer.backends import cuda
 import chainer.serializers as S
 import chainer.links as L
-from nn import *
-from util import load_dict, load_json
-from defs import NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
 
 class ModelReader():
   def __init__(self, config_file, gpu=-1, resume=False, word2count=None):
@@ -17,6 +17,7 @@ class ModelReader():
     self.params = self.read_config_file(config_file)
     self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
     self.index2word = {v:k for k,v in self.word2index.items()}
+    self.src_aspect_score = SOURCE_ASPECT_SCORE[self.params['model_type']] if self.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
 
   def read_config_file(self, filename):
     params = {}
