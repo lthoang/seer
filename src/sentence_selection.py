@@ -17,7 +17,7 @@ import pandas as pd
 import numpy as np
 import multiprocessing as mp
 
-SENTENCE_SELECTION_OUTPUT_HEADER = ['user', 'item', 'selected sentences', 'ground truth', 'source reviews', 'source', 'demand', 'ground truth aspects']
+SENTENCE_SELECTION_OUTPUT_HEADER = ['user', 'item', 'selected sentences', 'ground truth', 'source reviews', 'source', 'demand', 'selected aspects', 'ground truth aspects']
 
 
 def parse_arguments():
@@ -39,6 +39,7 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   aspect2demand = {facility.type: facility.demand for facility in demands}
   candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
   facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
+  facilities_bk = facilities.copy()
   companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
   isIgnoreAspect = strategy == 'ignore-aspect'
   if isIgnoreAspect:
@@ -54,14 +55,15 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   elif strategy in ['random']:
     selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
 
-  selectedSentences = ' . '.join([facilities[i].content for i in range(len(facilities)) if i in selectedFacilities])
+  selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
   sources = ', '.join([str(facilities[i].name) for i in range(len(facilities)) if i in selectedFacilities])
   sourceReviews = ', '.join([companies[i].name for i in range(len(companies)) if i in selectedCompanies])
   aspectDemands = ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands])
+  selectedAspects = ', '.join([facilities_bk[i].type for i in selectedFacilities])
   groundTruth = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
   groundTruthAspects = ', '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist())
 
-  result = {'user': user, 'item': item, 'selected sentences': selectedSentences, 'ground truth': groundTruth, 'source reviews': sourceReviews, 'source': sources, 'demand': aspectDemands, 'ground truth aspects': groundTruthAspects}
+  result = {'user': user, 'item': item, 'selected sentences': selectedSentences, 'ground truth': groundTruth, 'source reviews': sourceReviews, 'source': sources, 'demand': aspectDemands, 'selected aspects': selectedAspects, 'ground truth aspects': groundTruthAspects}
   writer.writerow(result)
   print('Done export for user %s item %s' % (user, item), 'result', result)
 
@@ -140,8 +142,12 @@ def getCosts(facilities, ignore_aspect=False):
 def getFacilitiesAndCustomers(item, candidates, aspect2demand):
   facilities = []
   customers = []
+  checked = set()
   for idx, row in candidates.iterrows():
     if row['aspect'] in aspect2demand:
+      if (row['aspect'], row['reviewID'], row['sentence']) in checked:
+        continue
+      checked.add((row['aspect'], row['reviewID'], row['sentence']))
       facilities.append(Facility(row['index'], row['aspect'], row['reviewID'], row['sentence']))
       customers.append(Customer(row['index'], row['aspect'], row['reviewID'], row['sentence']))
   return facilities, customers

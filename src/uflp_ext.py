@@ -26,12 +26,19 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
   company2id = {companies[i].name:i for i in range(n_company)}
   type2id = {facilityDemands[i].type:i for i in range(n_type)}
   facilityCompany = [company2id[facilities[i].company] for i in range(n_facility)]
-  validFacilityType = [type2id[facilities[i].type] for i in range(n_facility)]
+
+  validFacilityType = np.zeros((n_facility, n_type + 1))
+  validFacilityType[:, n_type] = 1
+  for i in range(n_facility):
+    validFacilityType[i, type2id[facilities[i].type]] = 1
 
   for i in range(n_customer):
     mdl.add(mdl.element(openFacility, customerSupplier[i]) == 1)
     mdl.add(mdl.element(customerType, i) == mdl.element(facilityType, customerSupplier[i]))
-    mdl.add(mdl.element(customerType, i) == validFacilityType[i])
+    mdl.add(mdl.element(mdl.element(customerType, i), validFacilityType[i]) == 1)
+
+  for i in range(n_facility):
+    mdl.add(mdl.element(mdl.element(facilityType, i), validFacilityType[i]) == 1)
 
   for i in range(n_type):
     mdl.add(mdl.count(facilityType, i) == facilityDemands[i].demand)
@@ -55,7 +62,7 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
   selectedFacilities = []
   selectedCompanies = []
   if msol:
-    selectedFacilities += [i for i in range(n_facility) if msol[openFacility[i]] == 1]
+    selectedFacilities += [i for i in range(n_facility) if (msol[openFacility[i]] == 1 and msol[facilityType[i]] != n_type)]
     selectedCompanies += [i for i in range(n_company) if msol[openCompany[i]] == 1]
   return selectedFacilities, selectedCompanies
 
