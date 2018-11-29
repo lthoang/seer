@@ -307,7 +307,7 @@ class Mter():
     print('Done training')
     return self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2
 
-class MterOutputParser():
+class MterEvaluator():
   def __init__(self, index_path='./data', mter_path='./data/mter_result', case=5):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
@@ -350,10 +350,17 @@ class MterOutputParser():
     aspect_v = self.getAspectVector(key)
     return aspect_v[aspect_id]
 
-def get_data(path, n_user, n_item, n_aspect, n_opinion, N=5):
+def get_dataset(path, n_user, n_item, n_aspect, n_opinion, N=5):
+  train_uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
+  train_uifo_file = os.path.join(path, UIFO_TRAIN_FILENAME)
+  test_uif_file = os.path.join(path, UIF_TEST_FILENAME)
+  test_uifo_file = os.path.join(path, UIFO_TEST_FILENAME)
+  train = get_data(train_uif_file, train_uifo_file, n_user, n_item, n_aspect, n_opinion, N)
+  test = get_data(test_uif_file, test_uifo_file, n_user, n_item, n_aspect, n_opinion, N)
+  return train, test
+
+def get_data(uif_file, uifo_file, n_user, n_item, n_aspect, n_opinion, N=5):
   data = {}
-  uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
-  uifo_file = os.path.join(path, UIFO_TRAIN_FILENAME)
   data['uif'], data['rating'] = get_uif_data(uif_file, n_user, n_item, n_aspect, N)
   data['ufo'], data['ifo'] = get_uifo_data(uifo_file, n_user, n_item, n_aspect, n_opinion, N)
   return data
@@ -428,7 +435,7 @@ def main(args):
   n_item = max(item2index.values()) + 1
   n_aspect = max(aspect2index.values()) + 1
   n_opinion = max(opinion2index.values()) + 1
-  train = get_data(args.indir, n_user, n_item, n_aspect, n_opinion)
+  train, test = get_dataset(args.indir, n_user, n_item, n_aspect, n_opinion)
   mter = Mter(n_user, n_item, n_aspect, n_opinion)
   [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train, max_iter=max_iter, lr=0.1)
   print('Export all weights')
@@ -450,7 +457,7 @@ def main(args):
   export_dense_matrix(W2, os.path.join(args.out, 'W2'))
   print('Done export')
   # print('Test load exported data')
-  # parser = MterOutputParser(args.indir, args.out)
+  # parser = MterEvaluator(args.indir, args.out)
 
 if __name__ == '__main__':
   main(parse_arguments())

@@ -9,7 +9,8 @@ Customer = namedtuple('customer', ('name', 'type', 'company', 'content'))
 FacilityTypeDemand = namedtuple('facilityTypeDemand', ('type', 'demand'))
 
 
-def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs):
+def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alpha=0.5):
+  assert alpha >= 0 and alpha <= 1 # ensure trace-off factor is between 0 and 1
   n_company = len(companies)
   n_facility = len(facilities)
   n_customer = len(customers)
@@ -26,7 +27,6 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs):
   type2id = {facilityDemands[i].type:i for i in range(n_type)}
   facilityCompany = [company2id[facilities[i].company] for i in range(n_facility)]
   validFacilityType = [type2id[facilities[i].type] for i in range(n_facility)]
-  # provider = mdl.integer_var_list(n_facility, 0, n_company - 1, 'provider')
 
   for i in range(n_customer):
     mdl.add(mdl.element(openFacility, customerSupplier[i]) == 1)
@@ -40,11 +40,10 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs):
     mdl.add(mdl.element(openCompany, mdl.element(facilityCompany, customerSupplier[i])) >= mdl.element(openFacility, i))
 
   # Objective
-  total_cost = mdl.scal_prod(openCompany, [c.cost for c in companies])
+  total_cost = mdl.scal_prod(openCompany, [alpha * c.cost for c in companies])
   for i in range(n_customer):
-      total_cost += mdl.element(customerSupplier[i], costs[i])
+      total_cost += mdl.element(customerSupplier[i], (1 - alpha) * costs[i])
   mdl.add(mdl.minimize(total_cost))
-
 
   #-----------------------------------------------------------------------------
   # Solve the model and display the result
@@ -95,7 +94,7 @@ def main():
     FacilityTypeDemand('cover', 1),
   ]
 
-  costs = [
+  costs = np.array([
     [0.01, 1, 0.5, 0.5, 1, 1, 1, 1],
     [1, 0.02, 1, 1, 1, 1, 1, 1],
     [0.5, 1, 0.03, 1, 1, 1, 1, 1],
@@ -104,7 +103,7 @@ def main():
     [1, 1, 1, 1, 1, 0.03, 1, 1],
     [1, 1, 1, 1, 1, 1, 0.01, 1],
     [1, 1, 1, 1, 1, 1, 1, 0.02]
-  ]
+  ])
 
   selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, facilityDemands, costs)
   for i in selectedFacilities:

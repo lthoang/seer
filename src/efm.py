@@ -1,5 +1,6 @@
 from util import *
 from defs import *
+from metrics import ms, mse, rmse
 import os
 import sys
 import argparse
@@ -83,11 +84,11 @@ def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, 
 
 def get_MSE(U1, U2, H1, H2, V, A, X, Y, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v):
   e1 = ((U1.dot(U2.T) + H1.dot(H2.T) - A) ** 2).mean()
-  e2 = lambda_x * (((U1.dot(V.T) - X) ** 2).mean())
-  e3 = lambda_y * (((U2.dot(V.T) - Y) ** 2).mean())
-  e4 = lambda_u * ((U1 ** 2).mean() + (U2 ** 2).mean())
-  e5 = lambda_h * ((H1 ** 2).mean() + (H2 ** 2).mean())
-  e6 = lambda_v * ((V ** 2).mean())
+  e2 = lambda_x * mse(U1.dot(V.T), X)
+  e3 = lambda_y * mse(U2.dot(V.T), Y)
+  e4 = lambda_u * (ms(U1) + ms(U2))
+  e5 = lambda_h * (ms(H1) + ms(H2))
+  e6 = lambda_v * ms(V1)
   return e1 + e2 + e3 + e4 + e5 + e6
 
 def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, alpha):
@@ -152,15 +153,6 @@ def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, a
     H2 = _H2
   return [U1, U2, V, H1, H2]
 
-def compute_rmse(X, Y):
-  return np.sqrt(np.nanmean(((X - Y) ** 2)))
-
-def get_masked(M):
-  '''
-  All non-zeros elements will equal to 1
-  '''
-  return M / M
-
 class EfmOutputParser():
   def __init__(self, index_path='./data', efm_path='./data/efm_exported_result'):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
@@ -200,15 +192,10 @@ def main(args):
   [A_t, _, _] = get_matrices(test_file, user2index, item2index, aspect2index, N)
   n_test_read = np.count_nonzero(A_t)
   print('# test read:', n_test_read)
-  masked_A_t = get_masked(A_t)
-  masked_pred_ratings = get_masked(pred_ratings)
-  masked = masked_A_t * masked_pred_ratings
-  A_t = A_t * masked
-  pred_ratings = pred_ratings * masked
-  rmse = compute_rmse(pred_ratings, A_t)
   n_test_predicted = np.count_nonzero(~np.isnan(A_t))
+  test_rmse = rmse(pred_ratings[A_t > 0], A_t[A_t > 0])
   print('# test predicted:', n_test_predicted)
-  print('Root mean square error =', rmse)
+  print('Root mean square error =', test_rmse)
   if not os.path.exists(args.out):
     os.makedirs(args.out)
   export_spare_matrix(A, os.path.join(args.out, 'A'))
@@ -221,7 +208,7 @@ def main(args):
   export_dense_matrix(V, os.path.join(args.out, 'V'))
   with open(os.path.join(args.out, 'summary'), 'w') as f:
     f.write('n_test_read,n_test_predicted,rmse\n')
-    f.write('{},{},{}\n'.format(n_test_read, n_test_predicted, rmse))
+    f.write('{},{},{}\n'.format(n_test_read, n_test_predicted, test_rmse))
     f.write('\n')
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
   print('Results are saved at directory:', args.out)

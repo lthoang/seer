@@ -8,7 +8,7 @@ from tqdm import tqdm
 from util import *
 from defs import *
 from efm import EfmOutputParser
-from mter import MterOutputParser
+from mter import MterEvaluator
 
 def parse_args():
   parser = argparse.ArgumentParser()
@@ -51,7 +51,7 @@ def main(args):
   test = test[test['opinion'].isin(list(train['opinion']))] # keep only opinions appear in training data
 
   efm_parser = EfmOutputParser(args.indir, args.efm_dir)
-  mter_parser = MterOutputParser(args.indir, args.mter_dir)
+  mter_parser = MterEvaluator(args.indir, args.mter_dir)
   mp.Process(target=export_text_completion_data, args=(train, efm_parser, mter_parser, os.path.join(args.out, TRAIN_FILENAME))).start()
   mp.Process(target=export_text_completion_data, args=(validation, efm_parser, mter_parser, os.path.join(args.out, VALIDATION_FILENAME))).start()
   mp.Process(target=export_text_completion_data, args=(test, efm_parser, mter_parser, os.path.join(args.out, TEST_FILENAME))).start()
