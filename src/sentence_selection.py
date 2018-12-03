@@ -17,15 +17,31 @@ import pandas as pd
 import numpy as np
 import multiprocessing as mp
 
-SENTENCE_SELECTION_OUTPUT_HEADER = ['user', 'item', 'selected sentences', 'ground truth', 'source reviews', 'source', 'demand', 'selected aspects', 'ground truth aspects']
+SENTENCE_SELECTION_OUTPUT_HEADER = [
+  'user',
+  'item',
+  'gt sentences',
+  'gt aspects',
+  'demand',
+  'selected',
+  'aspects',
+  'pos_aspects',
+  'pos_opinions',
+  'source',
+  'selected companies',
+  'selected facilities',
+  'opening costs',
+  'serving costs'
+  ]
 
+DUMMY_ASPECT = '<DUM>'
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
   parser.add_argument('-n', '--num_sentences', type=int, default=5, help='Number of sentences to select')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'random', 'ignore-aspect'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -41,29 +57,34 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
   facilities_bk = facilities.copy()
   companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
-  isIgnoreAspect = strategy == 'ignore-aspect'
-  if isIgnoreAspect:
-    demands = [FacilityTypeDemand('dummy', n_sentences)]
+  costs = getCosts(facilities)
+  if 'no-aspect' in strategy:
+    demands = [FacilityTypeDemand(DUMMY_ASPECT, n_sentences)]
     for i in range(len(facilities)):
-      facilities[i] = Facility(facilities[i].name, 'dummy', facilities[i].company, facilities[i].content)
-      customers[i] = Customer(customers[i].name, 'dummy', customers[i].company, customers[i].content)
+      facilities[i].type = DUMMY_ASPECT
+      customers[i].type = DUMMY_ASPECT
 
-  costs = getCosts(facilities, isIgnoreAspect)
-
-  if strategy in ['mip', 'ignore-aspect']:
+  if 'mip' in strategy:
     selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, alpha)
-  elif strategy in ['random']:
+  elif 'random' in strategy:
     selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
 
-  selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
-  sources = ', '.join([str(facilities[i].name) for i in range(len(facilities)) if i in selectedFacilities])
-  sourceReviews = ', '.join([companies[i].name for i in range(len(companies)) if i in selectedCompanies])
-  aspectDemands = ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands])
-  selectedAspects = ', '.join([facilities_bk[i].type for i in selectedFacilities])
-  groundTruth = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
-  groundTruthAspects = ', '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist())
-
-  result = {'user': user, 'item': item, 'selected sentences': selectedSentences, 'ground truth': groundTruth, 'source reviews': sourceReviews, 'source': sources, 'demand': aspectDemands, 'selected aspects': selectedAspects, 'ground truth aspects': groundTruthAspects}
+  result = {
+    'user': user,
+    'item': item,
+    'gt sentences': ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist()),
+    'gt aspects': test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist(),
+    'demand': ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands]),
+    'selected': ' . '.join([facilities[i].content for i in selectedFacilities]),
+    'aspects': [facilities_bk[i].type for i in selectedFacilities],
+    'pos_aspects':  [facilities_bk[i].extra[1] for i in selectedFacilities],
+    'pos_opinions': [facilities_bk[i].extra[0] for i in selectedFacilities],
+    'source': [companies[i].name for i in range(len(companies)) if i in selectedCompanies],
+    'selected companies': selectedCompanies,
+    'selected facilities': selectedFacilities,
+    'opening costs': [c.cost for c in companies],
+    'serving costs': costs
+    }
   writer.writerow(result)
   print('Done export for user %s item %s' % (user, item), 'result', result)
 
@@ -99,7 +120,7 @@ def getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities):
       reviewerAspectVector = aspectVectorByUser[reviewerOfReview[review]].reshape(1, -1)
       score = (1 + cosine_similarity(userAspectVector, reviewerAspectVector).sum()) / 2
       cost = abs(1 - score)
-      companies.append(Company(review, cost))
+      companies.append(Company(review, cost, None))
   return companies
 
 def getDemands(userAspectVector, index2aspect, aspect2count, n_sentences, N=5):
@@ -120,23 +141,18 @@ def getDemands(userAspectVector, index2aspect, aspect2count, n_sentences, N=5):
     else:
       demand = 1
     if aspectCount > 0:
-      demands.append(FacilityTypeDemand(index2aspect[i], demand))
+      demands.append(FacilityTypeDemand(index2aspect[i], demand, None))
       count += 1
     if count >= n_sentences:
       break
   return demands
 
-def getCosts(facilities, ignore_aspect=False):
+def getCosts(facilities):
   corpus = [facility.content for facility in facilities]
   vectorizer = TfidfVectorizer()
   X = vectorizer.fit_transform(corpus)
   similarities = (1 + cosine_similarity(X,X)) / 2
   costs = abs(1 - similarities)
-  if not ignore_aspect:
-    for i in range(len(facilities)):
-      for j in range(len(facilities)):
-        if facilities[i].type != facilities[j].type:
-          costs[i,j] = 1
   return costs
 
 def getFacilitiesAndCustomers(item, candidates, aspect2demand):
@@ -148,8 +164,9 @@ def getFacilitiesAndCustomers(item, candidates, aspect2demand):
       if (row['aspect'], row['reviewID'], row['sentence']) in checked:
         continue
       checked.add((row['aspect'], row['reviewID'], row['sentence']))
-      facilities.append(Facility(row['index'], row['aspect'], row['reviewID'], row['sentence']))
-      customers.append(Customer(row['index'], row['aspect'], row['reviewID'], row['sentence']))
+      record = (row['index'], row['aspect'], row['reviewID'], row['sentence'], (int(row['opinion_pos']), int(row['aspect_pos'])))
+      facilities.append(Facility(*record))
+      customers.append(Customer(*record))
   return facilities, customers
 
 def main(args):
