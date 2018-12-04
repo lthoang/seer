@@ -1,5 +1,7 @@
 from util import *
 from defs import *
+from bleu import compute_bleu
+from rouge import rouge
 from efm import EfmOutputParser
 from mter import MterEvaluator
 from random_seed import set_random_seed
@@ -25,9 +27,25 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'demand',
   'selected',
   'aspects',
+  'aspect coverage',
+  'bleu',
+  '4-gram precisions',
+  'bleu_full',
+  "rouge_1/f_score",
+  "rouge_1/r_score",
+  "rouge_1/p_score",
+  "rouge_2/f_score",
+  "rouge_2/r_score",
+  "rouge_2/p_score",
+  "rouge_l/f_score",
+  "rouge_l/r_score",
+  "rouge_l/p_score",
   'pos_aspects',
   'pos_opinions',
   'source',
+  'n_reviews',
+  'n_senences',
+  'n_aspects',
   'selected companies',
   'selected facilities',
   'opening costs',
@@ -59,32 +77,47 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
   costs = getCosts(facilities)
   if 'no-aspect' in strategy:
-    demands = [FacilityTypeDemand(DUMMY_ASPECT, n_sentences)]
+    demands = [FacilityTypeDemand(DUMMY_ASPECT, n_sentences, None)]
+    aspect2demand = {facility.type: facility.demand for facility in demands}
     for i in range(len(facilities)):
-      facilities[i].type = DUMMY_ASPECT
-      customers[i].type = DUMMY_ASPECT
+      facilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
+      customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
 
   if 'mip' in strategy:
     selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, alpha)
   elif 'random' in strategy:
     selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
 
+  gtSentences = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
+  gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
+  selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
+  selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
+  aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+  bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()])
   result = {
     'user': user,
     'item': item,
-    'gt sentences': ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist()),
-    'gt aspects': test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist(),
+    'gt sentences': gtSentences,
+    'gt aspects': array2string(gtAspects),
     'demand': ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands]),
-    'selected': ' . '.join([facilities[i].content for i in selectedFacilities]),
-    'aspects': [facilities_bk[i].type for i in selectedFacilities],
-    'pos_aspects':  [facilities_bk[i].extra[1] for i in selectedFacilities],
-    'pos_opinions': [facilities_bk[i].extra[0] for i in selectedFacilities],
-    'source': [companies[i].name for i in range(len(companies)) if i in selectedCompanies],
-    'selected companies': selectedCompanies,
-    'selected facilities': selectedFacilities,
-    'opening costs': [c.cost for c in companies],
-    'serving costs': costs
+    'selected': selectedSentences,
+    'aspects': array2string(selectedAspects),
+    'aspect coverage': aspectCoverage,
+    'bleu': bleu_score[0],
+    '4-gram precisions': array2string(bleu_score[1]),
+    'bleu_full': bleu_score,
+    'pos_aspects':  array2string([facilities_bk[i].extra[1] for i in selectedFacilities]),
+    'pos_opinions': array2string([facilities_bk[i].extra[0] for i in selectedFacilities]),
+    'source': array2string([companies[i].name for i in range(len(companies)) if i in selectedCompanies]),
+    'n_reviews': len(companies),
+    'n_senences': len(facilities),
+    'n_aspects': len(aspect2count),
+    'selected companies': array2string(selectedCompanies),
+    'selected facilities': array2string(selectedFacilities),
+    'opening costs': array2string([c.cost for c in companies]),
+    'serving costs': array2string(costs)
     }
+  result.update(rouge(gtSentences, selectedSentences))
   writer.writerow(result)
   print('Done export for user %s item %s' % (user, item), 'result', result)
 
