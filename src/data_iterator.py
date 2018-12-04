@@ -124,6 +124,8 @@ class SentimentSentenceIterator(chainer.dataset.Iterator):
       df_sentiments = np.array(self.current_df['aspect_senti']).astype(np.float32)
     elif self.context in ['rasc2v']:
       df_sentiments = np.array(self.current_df['random_aspect_senti']).astype(np.float32)
+    elif self.context in ['uiasc2v']:
+      df_sentiments = np.array(self.current_df['uias_vec']).astype(np.float32)
     return df_sentences, df_sentiments
 
   def __next__(self):
@@ -194,6 +196,8 @@ class SentimentSentenceDynamicIterator(chainer.dataset.Iterator):
       sentiments = np.array(self.current_data['aspect_senti']).astype(np.float32)
     elif self.context in ['rasc2v']:
       sentiments = np.array(self.current_data['random_aspect_senti']).astype(np.float32)
+    elif self.context in ['uiasc2v']:
+      sentiments = np.array(self.current_data['uias_vec']).astype(np.float32)
     self.current_data_count += len(sentences) * len(sentences[0])
     self.current_data = next(self.df)
     if not self.current_data:

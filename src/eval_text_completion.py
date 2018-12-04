@@ -83,6 +83,7 @@ def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):
 
 # @cached(cache={}, key=paramskey)
 def getCandidates(aspect, model_reader, strategy, top_k):
+  aspect_opinions = model_reader.aspect_opinions
   candidates = set(aspect_opinions[aspect] if aspect in aspect_opinions else ['<UNK>'])
 
   if 'expand' in strategy:
@@ -90,7 +91,6 @@ def getCandidates(aspect, model_reader, strategy, top_k):
     word2index = model_reader.word2index
     index2word = model_reader.index2word
     opinion2index = model_reader.opinion2index
-    aspect_opinions = model_reader.aspect_opinions
     expand_candidates = set()
     for candidate in candidates:
       if 'expand-within-opinions' in strategy:
@@ -148,6 +148,8 @@ def test(batch, model_reader, candidates, targets, top_k, gpu):
     x += (batch['aspect_senti'],)
   elif model_type in ['rasc2v']:
     x += (batch['random_aspect_senti'],)
+  elif model_type in ['uiasc2v']:
+    x += (batch['uias_vec'],)
   context_v = cuda.to_cpu(model_reader.model.get_context_vector(x))
   ground_truth = [targets[i] for i in batch['opinions_w']]
 
@@ -157,7 +159,7 @@ def test(batch, model_reader, candidates, targets, top_k, gpu):
     similarity = cosine_similarity(context_v, w)
     ranked_candidates = np.array(candidates).take((-similarity).argsort())
     for target, ranked in zip(ground_truth, ranked_candidates):
-      rankings.append(min([ranked.tolist().index(k) + 1 for k in target]))
+      rankings.append(min([ranked.tolist().index(k) + 1 for k in target] + [10000]))
   else:
     # TODO: implement for other strategy
     pass
@@ -176,7 +178,7 @@ def main(args):
   recall_at = [int(k) for k in args.recall_at.split(',')]
   model_reader = ModelReader(args.model, args.gpu)
 
-  data_loader = DataLoader('', {}, model_reader.word2index, model_reader.aspect2index, model_reader.opinion2index, model_reader.aspect_opinions, model_reader.src_aspect_score)
+  data_loader = DataLoader('', model_reader.user2index, model_reader.item2index, {}, model_reader.word2index, model_reader.aspect2index, model_reader.opinion2index, model_reader.aspect_opinions, model_reader.src_aspect_score)
   test_data = data_loader.get_data(args.input)
   data_iter = DataIterator(test_data, args.batchsize, False)
 

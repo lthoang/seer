@@ -15,7 +15,7 @@ class ModelReader():
     self.word2count = word2count
     self.xp = cuda.cupy if gpu >= 0 else np
     self.params = self.read_config_file(config_file)
-    self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
+    self.user2index, self.item2index, self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(self.params)
     self.index2word = {v:k for k,v in self.word2index.items()}
     self.src_aspect_score = SOURCE_ASPECT_SCORE[self.params['model_type']] if self.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
 
@@ -35,6 +35,8 @@ class ModelReader():
     return self.read_context2vec_model(params)
 
   def read_context2vec_model(self, params):
+    user_file = os.path.join(params['config_path'], params['user_filename'])
+    item_file = os.path.join(params['config_path'], params['item_filename'])
     vocab_file = os.path.join(params['config_path'], params['vocab_filename'])
     aspect_file = os.path.join(params['config_path'], params['aspect_filename'])
     opinion_file = os.path.join(params['config_path'], params['opinion_filename'])
@@ -45,23 +47,33 @@ class ModelReader():
     lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * context_word_units
     target_word_units = IN_TO_OUT_UNITS_RATIO * context_word_units
 
+    user2index = load_dict(user_file)
+    item2index = load_dict(item_file)
     word2index = load_dict(vocab_file)
     aspect2index = load_dict(aspect_file)
     opinion2index = load_dict(opinion_file)
     aspect_opinions = load_json(aspect_opinions_file)
 
+    n_user = max(user2index.values()) + 1
+    n_item = max(item2index.values()) + 1
     n_vocab = max(word2index.values()) + 1
-    n_aspect = 1 if params['model_type'] in ['sc2v', 'sc2v-mter'] else max(aspect2index.values()) + 1
+    n_aspect = max(aspect2index.values()) + 1
+    if params['model_type'] in ['sc2v', 'sc2v-mter']:
+      n_encode = 1
+    elif params['model_type'] in ['uiasc2v']:
+      n_encode = n_user + n_item + n_aspect
+    else:
+      n_encode = n_aspect
 
-    cs = [1 for _ in range(len(word2index))] # dummy word counts - not used for eval
+    cs = [1 for _ in range(n_vocab)] # dummy word counts - not used for eval
     loss_func = L.NegativeSampling(target_word_units, cs, NEGATIVE_SAMPLING_NUM) # dummy loss func - not used for eval
 
     if params['model_type'] == 'c2v':
       model = Context2Vec(self.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
-    elif params['model_type'] in ['ac2v', 'sc2v', 'sc2v-mter', 'asc2v', 'asc2v-mter', 'aoc2v', 'rasc2v']:
-      model = AspectSentiContext2Vec(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
+    elif params['model_type'] in ['ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v']:
+      model = AspectSentiContext2Vec(self.gpu, n_vocab, n_encode, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
     elif params['model_type'] in ['c2vas']:
-      model = Context2VecAspectSenti(self.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
+      model = Context2VecAspectSenti(self.gpu, n_vocab, n_encode, context_word_units, lstm_hidden_units, target_word_units, loss_func, self.resume)
     S.load_npz(model_file, model)
     w = model.loss_func.W.data
-    return w, word2index, aspect2index, opinion2index, aspect_opinions, model
+    return user2index, item2index, w, word2index, aspect2index, opinion2index, aspect_opinions, model

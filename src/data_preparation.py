@@ -17,7 +17,7 @@ def parse_arguments():
   return args
 
 def corpus_by_sent_length(corpus_dir, train_file, max_sent_len=128):
-  df = pd.read_csv(corpus_file_path)
+  df = pd.read_csv(train_file)
   df = df[df['sentence_len'] <= max_sent_len]
 
   sentence_lens = set(df['sentence_len'])

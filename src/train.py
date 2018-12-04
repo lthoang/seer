@@ -36,7 +36,7 @@ def parse_arguments():
   parser.add_argument('-o', '--out', default='result', help='Directory to output the result')
   parser.add_argument('-r', '--resume', action='store_true', help='Resume the training from snapshot')
   parser.add_argument('-m', '--model', default='result/model.params', help='Model output params file (for resume training only)')
-  parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
+  parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
@@ -67,8 +67,10 @@ def convert(batch, device):
     converted = batch
   return converted
 
-def export_params(args, word2count, word2index, aspect2index, opinion2index, aspect_opinions):
+def export_params(args, user2index, item2index, word2count, word2index, aspect2index, opinion2index, aspect_opinions):
   save_count(word2count, os.path.join(args.out, SC_WORD_COUNTS_FILENAME))
+  save_dict(user2index, os.path.join(args.out, USER_DICT_FILENAME))
+  save_dict(item2index, os.path.join(args.out, ITEM_DICT_FILENAME))
   save_dict(word2index, os.path.join(args.out, VOCAB_FILENAME))
   save_dict(aspect2index, os.path.join(args.out, SC_ASPECT_DICT_FILENAME)) 
   save_dict(opinion2index, os.path.join(args.out, SC_OPINION_DICT_FILENAME))
@@ -78,6 +80,8 @@ def export_params(args, word2count, word2index, aspect2index, opinion2index, asp
     f.write('model_type\t{}\n'.format(args.context))
     f.write('unit\t{}\n'.format(args.unit))
     f.write('ns_power\t{}\n'.format(args.ns_power))
+    f.write('user_filename\t{}\n'.format(USER_DICT_FILENAME))
+    f.write('item_filename\t{}\n'.format(ITEM_DICT_FILENAME))
     f.write('vocab_filename\t{}\n'.format(VOCAB_FILENAME))
     f.write('aspect_filename\t{}\n'.format(SC_ASPECT_DICT_FILENAME))
     f.write('opinion_filename\t{}\n'.format(SC_OPINION_DICT_FILENAME))
@@ -90,7 +94,7 @@ def get_dataset_iterator(context, data_loader, batchsize):
   if context in ['c2v']:
     train_iter = SentenceDynamicIterator(data_loader, batchsize, True)
     val_iter = SentenceIterator(val_data, batchsize, False)
-  elif context in ['ac2v', 'sc2v', 'asc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas']:
+  elif context in ['ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas']:
     train_iter = SentimentSentenceDynamicIterator(context, data_loader, batchsize, True)
     val_iter = SentimentSentenceIterator(context, val_data, batchsize, False)
   return train_iter, val_iter
@@ -100,8 +104,13 @@ def get_context_model(args, data_loader):
     model_reader = ModelReader(args.model, args.gpu, args.resume, data_loader.word2count)
     model = model_reader.model
   else:
-    n_vocab = max(data_loader.word2index.values()) + 1
-    n_aspect = 1 if args.context in ['sc2v', 'sc2v-mter'] else max(data_loader.aspect2index.values()) + 1
+    n_vocab = data_loader.n_vocab
+    if args.context in ['sc2v', 'sc2v-mter']:
+      n_aspect = 1
+    elif args.context in ['uiasc2v']:
+      n_aspect = data_loader.n_user + data_loader.n_item + data_loader.n_aspect
+    else:
+      n_aspect = data_loader.n_aspect
     context_word_units = args.unit
     lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * args.unit
     target_word_units = IN_TO_OUT_UNITS_RATIO * args.unit
@@ -110,7 +119,7 @@ def get_context_model(args, data_loader):
     loss_func.W.data[...] = 0
     if args.context == 'c2v':
       model = Context2Vec(args.gpu, n_vocab, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-    elif args.context in ['ac2v', 'sc2v', 'asc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v']:
+    elif args.context in ['ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v']:
       model = AspectSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
     elif args.context in ['c2vas']:
       model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect, context_word_units, lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
@@ -124,14 +133,16 @@ def main(args):
     cuda.get_device(args.gpu).use()
   set_random_seed(args.random_seed, (args.gpu,))
 
+  user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
+  item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))
   trimmed_word2count, word2index, aspect2index, opinion2index = read_and_trim_vocab(args.indir, args.trimfreq)
   aspect_opinions = get_aspect_opinions(os.path.join(args.indir, TRAIN_FILENAME))
 
-  export_params(args, trimmed_word2count, word2index, aspect2index, opinion2index, aspect_opinions)
+  export_params(args, user2index, item2index, trimmed_word2count, word2index, aspect2index, opinion2index, aspect_opinions)
 
   src_aspect_score = SOURCE_ASPECT_SCORE[args.context] if args.context in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
 
-  data_loader = DataLoader(args.indir, trimmed_word2count, word2index, aspect2index, opinion2index, aspect_opinions, src_aspect_score)
+  data_loader = DataLoader(args.indir, user2index, item2index, trimmed_word2count, word2index, aspect2index, opinion2index, aspect_opinions, src_aspect_score)
 
   train_iter, val_iter = get_dataset_iterator(args.context, data_loader, args.batchsize)
 
