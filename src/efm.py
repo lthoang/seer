@@ -21,7 +21,8 @@ def parse_arguments():
   parser.add_argument('-lu', '--lambdau', type=float, default=.01)
   parser.add_argument('-lh', '--lambdah', type=float, default=.01)
   parser.add_argument('-lv', '--lambdav', type=float, default=.01)
-  parser.add_argument('--alpha', type=float, default=0.002)
+  parser.add_argument('--alpha', type=float, default=0.002, help='Learning rate')
+  parser.add_argument('--ranking_coefficient', type=float, default=0.85, help='Weighting scalar for ranking prediction')
   return parser.parse_args()
 
 def get_matrices(path, user2index, item2index, aspect2index, N=5):
@@ -153,6 +154,18 @@ def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, a
     H2 = _H2
   return [U1, U2, V, H1, H2]
 
+def get_predicted_ratings(U1, U2, H1, H2):
+  return U1.dot(U2.T) + H1.dot(H2.T)
+
+def get_predicted_ranking_scores(U1, U2, V, H1, H2, N, k=30, ranking_coefficient=0.85):
+  X_ = U1.dot(V.T)
+  Y_ = U2.dot(V.T)
+  masked = np.argsort(-X_, axis=1)
+  X_[masked >= k] = 0
+  A_ = get_predicted_ratings(U1, U2, H1, H2)
+  predicted_ranking_score = (ranking_coefficient / (k * N)) * X_.dot(Y_.T) + (1-ranking_coefficient) * A_
+  return predicted_ranking_score
+
 class EfmOutputParser():
   def __init__(self, index_path='./data', efm_path='./data/efm_exported_result'):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
@@ -180,6 +193,8 @@ class EfmOutputParser():
     return user_aspect
 
 def main(args):
+  if not os.path.exists(args.out):
+    os.makedirs(args.out)
   N = args.rating_scale
   train_file = os.path.join(args.indir, UIF_TRAIN_FILENAME)
   test_file = os.path.join(args.indir, UIF_TEST_FILENAME)
@@ -188,16 +203,12 @@ def main(args):
   aspect2index = load_dict(os.path.join(args.indir, ASPECT_DICT_FILENAME))
   [A, X, Y] = get_matrices(train_file, user2index, item2index, aspect2index, N)
   [U1, U2, V, H1, H2] = train(A, X, Y, args.num_of_factor, args.num_of_explicit, args.lambdax, args.lambday, args.lambdau, args.lambdah, args.lambdav, args.num_of_iteration, args.alpha)
-  pred_ratings = U1.dot(U2.T) + H1.dot(H2.T)
   [A_t, _, _] = get_matrices(test_file, user2index, item2index, aspect2index, N)
   n_test_read = np.count_nonzero(A_t)
   print('# test read:', n_test_read)
-  n_test_predicted = np.count_nonzero(~np.isnan(A_t))
+  pred_ratings = get_predicted_ratings(U1, U2, H1, H2)
   test_rmse = rmse(pred_ratings[A_t > 0], A_t[A_t > 0])
-  print('# test predicted:', n_test_predicted)
   print('Root mean square error =', test_rmse)
-  if not os.path.exists(args.out):
-    os.makedirs(args.out)
   export_spare_matrix(A, os.path.join(args.out, 'A'))
   export_spare_matrix(X, os.path.join(args.out, 'X'))
   export_spare_matrix(Y, os.path.join(args.out, 'Y'))
@@ -207,8 +218,8 @@ def main(args):
   export_dense_matrix(H2, os.path.join(args.out, 'H2'))
   export_dense_matrix(V, os.path.join(args.out, 'V'))
   with open(os.path.join(args.out, 'summary'), 'w') as f:
-    f.write('n_test_read,n_test_predicted,rmse\n')
-    f.write('{},{},{}\n'.format(n_test_read, n_test_predicted, test_rmse))
+    f.write('n_test_read,rmse\n')
+    f.write('{},{}\n'.format(n_test_read, test_rmse))
     f.write('\n')
     f.write('#\t{}\n'.format(' '.join(sys.argv)))
   print('Results are saved at directory:', args.out)
