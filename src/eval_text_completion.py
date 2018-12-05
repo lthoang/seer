@@ -196,7 +196,7 @@ def main(args):
       next_batch = data_iter.next()
       rankings += test(next_batch, model_reader, candidates, targets, top_k, args.gpu)
       pbar.set_description('Testing, mrr=%s' % str(metrics.mean_reciprocal_rank(rankings)))
-      pbar.update(data_iter.current_batch_size)
+      pbar.update(data_iter.current_batchsize)
   except StopIteration:
     print('Done')
   pbar.close()

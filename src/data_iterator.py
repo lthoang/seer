@@ -237,7 +237,7 @@ class DataIterator(chainer.dataset.Iterator):
     self.is_new_epoch = False
     self.total_data_count = sum([len(sub['sentences']) for sub in self.dataset.values()])
     self.current_data_count = 0
-    self.current_batch_size = 0
+    self.current_batchsize = 0
 
   def get_dfs(self):
     dfs = {k: np.array(v) for k, v in self.current_df.items() if len(v) > 0}
@@ -250,6 +250,7 @@ class DataIterator(chainer.dataset.Iterator):
     i = self.current_position
     i_end = i + self.batchsize
     position = self.df_order[i:i_end]
+    self.current_batchsize = len(position)
 
     batch = {k:v.take(position, 0) for k, v in self.dfs.items()}
 
@@ -261,11 +262,8 @@ class DataIterator(chainer.dataset.Iterator):
         self.is_new_epoch = True
         self.current_length_pos = 0
         self.current_data_count = 0
-        self.current_batch_size = 0
       else:
         self.is_new_epoch = False
-        self.current_batch_size = len(position)
-        self.current_data_count += self.current_batch_size
       self.current_df = self.dataset[self.sent_lengths[self.length_order[self.current_length_pos]]]
       self.dfs = self.get_dfs()
 
@@ -274,8 +272,7 @@ class DataIterator(chainer.dataset.Iterator):
     else:
       self.is_new_epoch = False
       self.current_position = i_end
-      self.current_data_count += self.batchsize
-      self.current_batch_size = self.batchsize
+    self.current_data_count += self.current_batchsize
 
     return batch
 
