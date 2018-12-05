@@ -190,12 +190,16 @@ def main(args):
   targets = getTargets(model_reader, strategy)
 
   rankings = []
+  pbar = tqdm(total=data_iter.total_data_count)
   try:
     while True:
       next_batch = data_iter.next()
       rankings += test(next_batch, model_reader, candidates, targets, top_k, args.gpu)
+      pbar.set_description('Testing, mrr=%s' % str(metrics.mean_reciprocal_rank(rankings)))
+      pbar.update(data_iter.current_batch_size)
   except StopIteration:
     print('Done')
+  pbar.close()
 
   results = get_results(rankings, recall_at)
   results = flatten_json(results)
