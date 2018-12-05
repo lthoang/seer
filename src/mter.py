@@ -12,7 +12,7 @@ def parse_arguments():
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist/mter_result', help='Ouput directory')
   parser.add_argument('-e', '--epoch', type=int, default=100000, help='Max number of sweeps over the dataset to train')
-  parser.add_argument('-rs', '--randomSeed', type=int, default=109, help='Random seed')
+  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
   return parser.parse_args()
 
 cases = {
@@ -423,7 +423,7 @@ def get_uifo_data(path, n_user, n_item, n_aspect, n_opinion, N):
   return ufo, ifo
 
 def main(args):
-  random.seed(args.randomSeed)
+  random.seed(args.random_seed)
   if not os.path.exists(args.out):
     os.makedirs(args.out)
   max_iter = args.epoch
