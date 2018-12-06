@@ -9,6 +9,7 @@ from model_reader import ModelReader
 from chainer import reporter, iterators, optimizers, serializers, training
 from chainer.backends import cuda
 from chainer.training import extensions, triggers, Trainer
+from chainer.optimizer_hooks import GradientClipping
 import chainer
 import chainer.functions as F
 import chainer.initializers as I
@@ -40,10 +41,12 @@ def parse_arguments():
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-lr', '--learning_rate', type=float, default=0.001, help='Initial learning rate for RMSprop')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
+  parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
   parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
   parser.add_argument('-opt', '--optimizer', default='adam', choices=['adam', 'rmsprop'], help='Optimizer')
+  parser.add_argument('--amsgrad', action='store_true', help='Whether to use AMSGrad variant of Adam')
   args = parser.parse_args()
   print('GPU:', args.gpu)
   print('# unit:', args.unit)
@@ -177,8 +180,10 @@ def main(args):
 
   model = get_context_model(args, data_loader)
 
-  optimizer = O.RMSprop(lr=args.learning_rate) if args.optimizer == 'rmsprop' else O.Adam()
+  optimizer = O.RMSprop(lr=args.learning_rate) if args.optimizer == 'rmsprop' else O.Adam(amsgrad=args.amsgrad)
   optimizer.setup(model)
+  if args.grad_clip:
+    optimizer.add_hook(GradientClipping(args.grad_clip))
   if args.gpu >= 0:
     model.to_gpu(args.gpu)
 
