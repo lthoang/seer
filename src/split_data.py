@@ -3,7 +3,7 @@ import sys
 import argparse
 import pandas as pd
 from tqdm import tqdm
-from util import save_dict
+from util import save_dict, to_dict
 from defs import *
 
 SPLITTED_INFO_FILENAME = 'split.info'
@@ -23,7 +23,7 @@ def parse_arguments():
 
 def main():
   args = parse_arguments()
-  splitted_path = os.path.join(args.out, SPLITTED_DIR)
+  splitted_path = os.path.join(args.out, SPLIT_DIR)
   if not os.path.exists(splitted_path):
     os.makedirs(splitted_path)
 

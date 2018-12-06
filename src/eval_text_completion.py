@@ -198,7 +198,7 @@ def main(args):
       pbar.set_description('Testing, mrr=%s' % str(metrics.mean_reciprocal_rank(rankings)))
       pbar.update(data_iter.current_batchsize)
   except StopIteration:
-    print('Done')
+    pass
   pbar.close()
 
   results = get_results(rankings, recall_at)
