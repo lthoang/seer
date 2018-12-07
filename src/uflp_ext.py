@@ -39,12 +39,11 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
 
   for i in range(n_facility):
     mdl.add(mdl.element(mdl.element(facilityType, i), validFacilityType[i]) == 1)
+    mdl.add(mdl.element(openFacility, i) <= mdl.element(openCompany, facilityCompany[i]))
+    mdl.add((mdl.element(openFacility, i) == 1) == (mdl.element(facilityType, i) < n_type))
 
   for i in range(n_type):
     mdl.add(mdl.count(facilityType, i) == facilityDemands[i].demand)
-
-  for i in range(n_facility):
-    mdl.add(mdl.element(openCompany, mdl.element(facilityCompany, customerSupplier[i])) >= mdl.element(openFacility, i))
 
   # Objective
   total_cost = mdl.scal_prod(openCompany, [alpha * c.cost for c in companies])
@@ -62,7 +61,7 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
   selectedFacilities = []
   selectedCompanies = []
   if msol:
-    selectedFacilities += [i for i in range(n_facility) if (msol[openFacility[i]] == 1 and msol[facilityType[i]] != n_type)]
+    selectedFacilities += [i for i in range(n_facility) if (msol[facilityType[i]] < n_type)]
     selectedCompanies += [i for i in range(n_company) if msol[openCompany[i]] == 1]
   return selectedFacilities, selectedCompanies
 
