@@ -45,7 +45,7 @@ def parse_arguments():
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
   parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
-  parser.add_argument('-opt', '--optimizer', default='adam', choices=['adam', 'rmsprop'], help='Optimizer')
+  parser.add_argument('-opt', '--optimizer', default='adam', choices=['adam', 'rmsprop', 'smorms3', 'rmspropgraves'], help='Optimizer')
   parser.add_argument('--amsgrad', action='store_true', help='Whether to use AMSGrad variant of Adam')
   args = parser.parse_args()
   print('GPU:', args.gpu)
@@ -180,7 +180,15 @@ def main(args):
 
   model = get_context_model(args, data_loader)
 
-  optimizer = O.RMSprop(lr=args.learning_rate) if args.optimizer == 'rmsprop' else O.Adam(amsgrad=args.amsgrad)
+  if args.optimizer == 'rmsprop':
+    optimizer = O.RMSprop(lr=args.learning_rate)
+  elif args.optimizer == 'adam':
+    optimizer = O.Adam(amsgrad=args.amsgrad)
+  elif args.optimizer == 'smorms3':
+    optimizer = O.SMORMS3(lr=args.learning_rate)
+  elif args.optimizer == 'rmspropgraves':
+    optimizer = O.RMSpropGraves(lr=args.learning_rate)
+
   optimizer.setup(model)
   if args.grad_clip:
     optimizer.add_hook(GradientClipping(args.grad_clip))
@@ -198,8 +206,10 @@ def main(args):
   trainer.extend(extensions.snapshot_object(model, MODEL_FILENAME), trigger=triggers.MinValueTrigger('validation/main/loss'))
   trainer.extend(extensions.observe_lr())
 
-  if args.schedule_lr and args.optimizer in ['rmsprop']:
-    trainer.extend(schedule_optimizer_value([5, 15, 25, 35], [args.learning_rate / 2, args.learning_rate / 4, args.learning_rate / 8, args.learning_rate / 16]))
+  if args.schedule_lr and args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
+    epoch_list = np.array(range(1, args.epoch + 1))
+    value_list = args.learning_rate * np.exp(-0.1 * (epoch_list))
+    trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
 
   trainer.run()
 
