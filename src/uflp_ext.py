@@ -114,6 +114,8 @@ def main():
   selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, facilityDemands, costs)
   for i in selectedFacilities:
     print(facilities[i])
+  for i in selectedCompanies:
+    print(companies[i])
 
 if __name__ == '__main__':
   main()
