@@ -19,6 +19,7 @@ import pandas as pd
 import numpy as np
 import multiprocessing as mp
 
+MAX_ORDER_BLEU = 2
 SENTENCE_SELECTION_OUTPUT_HEADER = [
   'user',
   'item',
@@ -29,7 +30,7 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'aspects',
   'aspect coverage',
   'bleu',
-  '4-gram precisions',
+  'n-gram precisions',
   'bleu_full',
   "rouge_1/f_score",
   "rouge_1/r_score",
@@ -69,7 +70,9 @@ def parse_arguments():
 def export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, n_sentences, strategy, alpha):
   aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
   userAspectVector = aspectVectorByUser[user]
-  demands = getDemands(userAspectVector, index2aspect, aspect2count, n_sentences)
+  gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
+  availableAspects = train[(train['asin'] == item)]['aspect'].tolist()
+  demands = getDemands(user, item, availableAspects, gtAspects)
   aspect2demand = {facility.type: facility.demand for facility in demands}
   candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
   facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
@@ -90,11 +93,10 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
     selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
 
   gtSentences = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
-  gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
   selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
   selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
   aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
-  bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()])
+  bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
   result = {
     'user': user,
     'item': item,
@@ -105,7 +107,7 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
     'aspects': array2string(selectedAspects),
     'aspect coverage': aspectCoverage,
     'bleu': bleu_score[0],
-    '4-gram precisions': array2string(bleu_score[1]),
+    'n-gram precisions': array2string(bleu_score[1]),
     'bleu_full': bleu_score,
     'pos_aspects':  array2string([facilities_bk[i].extra[1] for i in selectedFacilities]),
     'pos_opinions': array2string([facilities_bk[i].extra[0] for i in selectedFacilities]),
@@ -157,28 +159,14 @@ def getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities):
       companies.append(Company(review, cost, None))
   return companies
 
-def getDemands(userAspectVector, index2aspect, aspect2count, n_sentences, N=5):
+def getDemands(user, item, availableAspects, gtAspects):
   demands = []
-  aspectVec = []
-  total = sum(aspect2count.values())
-  count = 0
-  for i in (-userAspectVector).argsort():
-    if index2aspect[i] not in aspect2count:
-      continue
-    aspectCount = aspect2count[index2aspect[i]]
-    t = (-np.log((N + 2 - userAspectVector[i]) / (N + userAspectVector[i])))
-    # print(t)
-    demand = round(t * (n_sentences / total))
-    if demand > 0:
-      if demand > aspectCount:
-        demand = aspectCount
-    else:
-      demand = 1
-    if aspectCount > 0:
-      demands.append(FacilityTypeDemand(index2aspect[i], demand, None))
-      count += 1
-    if count >= n_sentences:
-      break
+  for aspect in set(gtAspects):
+    n_avail = list(availableAspects).count(aspect)
+    n_gt = list(gtAspects).count(aspect)
+    if n_avail > 0:
+      aspectDemand = n_gt if n_gt < n_avail else n_avail
+      demands.append(FacilityTypeDemand(aspect, aspectDemand, None))
   return demands
 
 def getCosts(facilities):
