@@ -45,4 +45,6 @@ RANKING_FILENAME = 'rankings.json'
 FULL_TEST_RESULTS_FILENAME = 'full.json'
 RESULT_FILENAME = 'results.csv'
 SENTENCE_SELECTION_OUTPUT_FILENAME = 'sentence_selection_result.csv'
+SENTENCE_SELECTION_EVAL_FILENAME = 'sentence_selection_eval.csv'
+SENTENCE_SELECTION_SUMMARY_FILENAME = 'sentence_selection_summary.csv'
 SOURCE_ASPECT_SCORE = {'aoc2v': 'overall', 'sc2v': 'aspect_score_efm', 'asc2v': 'aspect_score_efm', 'sc2v-mter': 'aspect_score_mter', 'asc2v-mter': 'aspect_score_mter'}
