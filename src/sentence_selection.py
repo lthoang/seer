@@ -44,7 +44,7 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'pos_opinions',
   'source',
   'n_reviews',
-  'n_senences',
+  'n_sentences',
   'n_aspects',
   'selected companies',
   'selected facilities',
@@ -77,7 +77,8 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
   costs = getCosts(facilities)
   if 'no-aspect' in strategy:
-    demands = [FacilityTypeDemand(DUMMY_ASPECT, n_sentences, None)]
+    total_sentences = n_sentences if n_sentences <= len(facilities) else len(facilities)
+    demands = [FacilityTypeDemand(DUMMY_ASPECT, total_sentences, None)]
     aspect2demand = {facility.type: facility.demand for facility in demands}
     for i in range(len(facilities)):
       facilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
@@ -110,7 +111,7 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
     'pos_opinions': array2string([facilities_bk[i].extra[0] for i in selectedFacilities]),
     'source': array2string([companies[i].name for i in range(len(companies)) if i in selectedCompanies]),
     'n_reviews': len(companies),
-    'n_senences': len(facilities),
+    'n_sentences': len(facilities),
     'n_aspects': len(aspect2count),
     'selected companies': array2string(selectedCompanies),
     'selected facilities': array2string(selectedFacilities),
