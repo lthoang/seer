@@ -51,7 +51,7 @@ def main(args):
 
   reviewIds = set(full['reviewID'])
   for df in dfs:
-    reviewIds.intersection(set(df['reviewID']))
+    reviewIds = reviewIds.intersection(set(df['reviewID']))
 
   headers = [
     'id',
@@ -82,7 +82,7 @@ def main(args):
     col_n_review = '{}_n_reviews'.format(idx)
     col_n_sentences = '{}_n_sentences'.format(idx)
     col_bleu = '{}_bleu'.format(idx)
-    col_4gramprecisions = '{}_4-gram precisions'.format(idx)
+    col_ngramprecisions = '{}_n-gram precisions'.format(idx)
     col_bleu_full = '{}_bleu_full'.format(idx)
     col_rouge1f = '{}_rouge_1/f_score'.format(idx)
     col_rouge1r = '{}_rouge_1/r_score'.format(idx)
@@ -100,7 +100,7 @@ def main(args):
     full[col_n_review] = full['reviewID'].map(df['selected companies']).apply(lambda x: len(str(x).split(',')))
     full[col_n_sentences] = full['reviewID'].map(df['selected facilities']).apply(lambda x: len(str(x).split(',')))
     full[col_bleu] = full['reviewID'].map(df['bleu'])
-    full[col_4gramprecisions] = full['reviewID'].map(df['4-gram precisions'])
+    full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
     full[col_bleu_full] = full['reviewID'].map(df['bleu_full'])
     full[col_rouge1f] = full['reviewID'].map(df['rouge_1/f_score'])
     full[col_rouge1r] = full['reviewID'].map(df['rouge_1/r_score'])

@@ -59,7 +59,6 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-n', '--num_sentences', type=int, default=5, help='Number of sentences to select')
   parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
@@ -67,7 +66,7 @@ def parse_arguments():
   parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
   return parser.parse_args()
 
-def export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, n_sentences, strategy, alpha):
+def export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, strategy, alpha):
   aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
   userAspectVector = aspectVectorByUser[user]
   gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
@@ -80,7 +79,7 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
   companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
   costs = getCosts(facilities)
   if 'no-aspect' in strategy:
-    total_sentences = n_sentences if n_sentences <= len(facilities) else len(facilities)
+    total_sentences = sum(aspect2demand.values())
     demands = [FacilityTypeDemand(DUMMY_ASPECT, total_sentences, None)]
     aspect2demand = {facility.type: facility.demand for facility in demands}
     for i in range(len(facilities)):
@@ -226,7 +225,7 @@ def main(args):
     writer.writeheader()
     for user, item, aspects, aspectCounts in tqdm(zip(target['reviewerID'], target['asin'], target['aspects'], target['aspectCounts'])):
       try:
-        export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, args.num_sentences, args.strategy, args.alpha)
+        export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, args.strategy, args.alpha)
       except Exception:
         exc_type, exc_value, exc_traceback = sys.exc_info()
         print("*** print_tb:")
