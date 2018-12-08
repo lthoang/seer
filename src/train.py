@@ -40,7 +40,11 @@ def parse_arguments():
   parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-lr', '--learning_rate', type=float, default=0.001, help='Initial learning rate for RMSprop')
+  parser.add_argument('-mr', '--min_learning_rate', type=float, default=0.00001, help='Initial learning rate for RMSprop')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
+  parser.add_argument('-cl', '--custom_lr', action='store_true', help='Custom adaptive learning rate')
+  parser.add_argument('-lr_reduce', '--lr_reduce', type=float, default=0.1, help='Custom adaptive learning rate reduce factor')
+  parser.add_argument('-lr_increase', '--lr_increase', type=float, default=0.1, help='Custom adaptive learning rate increase factor')
   parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
@@ -84,6 +88,21 @@ def schedule_optimizer_value(epoch_list, value_list, optimizer_name='main', attr
     optimizer = trainer.updater.get_optimizer(optimizer_name)
     setattr(optimizer, attr_name, value_list[count])
     count += 1
+
+  return set_value
+
+def custom_adapt_learning_rate(max_learning_rate, min_learning_rate, reduce_factor=0.5, increase_factor=0.1, optimizer_name='main', attr_name='lr'):
+  trigger = triggers.IntervalTrigger(1, 'epoch')
+  prev_loss = 1e8
+  @chainer.training.extension.make_extension(trigger=trigger)
+  def set_value(trainer: Trainer):
+    nonlocal prev_loss
+    current_loss = float(trainer.observation['validation/main/loss'])
+    if current_loss > prev_loss:
+      trainer.updater.get_optimizer(optimizer_name).lr = max(trainer.updater.get_optimizer(optimizer_name).lr * np.exp(-reduce_factor), min_learning_rate)
+    else:
+      trainer.updater.get_optimizer(optimizer_name).lr = min(trainer.updater.get_optimizer(optimizer_name).lr * np.exp(increase_factor), max_learning_rate)
+    prev_loss = current_loss
 
   return set_value
 
@@ -210,6 +229,8 @@ def main(args):
     epoch_list = np.array(range(1, args.epoch + 1))
     value_list = args.learning_rate * np.exp(-0.1 * (epoch_list))
     trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
+  elif args.custom_lr and args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
+    trainer.extend(custom_adapt_learning_rate(args.learning_rate, args.min_learning_rate, args.lr_reduce, args.lr_increase))
 
   trainer.run()
 
