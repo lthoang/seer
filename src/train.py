@@ -43,6 +43,8 @@ def parse_arguments():
   parser.add_argument('-mr', '--min_learning_rate', type=float, default=0.00001, help='Initial learning rate for RMSprop')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
   parser.add_argument('-cl', '--custom_lr', action='store_true', help='Custom adaptive learning rate')
+  parser.add_argument('-cr', '--cyclical_lr', action='store_true', help='Cyclical learning rate')
+  parser.add_argument('-ss', '--stepsize', type=int, default=100, help='Cyclical learning rate')
   parser.add_argument('-lr_reduce', '--lr_reduce', type=float, default=0.1, help='Custom adaptive learning rate reduce factor')
   parser.add_argument('-lr_increase', '--lr_increase', type=float, default=0.1, help='Custom adaptive learning rate increase factor')
   parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
@@ -105,6 +107,24 @@ def custom_adapt_learning_rate(max_learning_rate, min_learning_rate, reduce_fact
     prev_loss = current_loss
 
   return set_value
+
+def cyclical_learning_rate(base_lr, max_lr, stepsize, optimizer_name='main'):
+  trigger = triggers.IntervalTrigger(1, 'iteration')
+  count = 0
+
+  @chainer.training.extension.make_extension(trigger=trigger)
+  def set_value(trainer: Trainer):
+    nonlocal count
+    trainer.updater.get_optimizer(optimizer_name).lr = get_triangular_lr(count, stepsize, base_lr, max_lr)
+    count += 1
+  return set_value
+
+def get_triangular_lr(iteration, stepsize, base_lr, max_lr):
+  """Given the inputs, calculates the lr that should be applicable for this iteration"""
+  cycle = np.floor(1 + iteration/(2  * stepsize))
+  x = np.abs(iteration/stepsize - 2 * cycle + 1)
+  lr = base_lr + (max_lr - base_lr) * np.maximum(0, (1-x))
+  return lr
 
 def convert(batch, device):
   converted = ()
@@ -225,12 +245,15 @@ def main(args):
   trainer.extend(extensions.snapshot_object(model, MODEL_FILENAME), trigger=triggers.MinValueTrigger('validation/main/loss'))
   trainer.extend(extensions.observe_lr())
 
-  if args.schedule_lr and args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
-    epoch_list = np.array(range(1, args.epoch + 1))
-    value_list = args.learning_rate * np.exp(-0.1 * (epoch_list))
-    trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
-  elif args.custom_lr and args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
-    trainer.extend(custom_adapt_learning_rate(args.learning_rate, args.min_learning_rate, args.lr_reduce, args.lr_increase))
+  if args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
+    if args.schedule_lr:
+      epoch_list = np.array(range(1, args.epoch + 1))
+      value_list = args.learning_rate * np.exp(-0.1 * (epoch_list))
+      trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
+    elif args.custom_lr:
+      trainer.extend(custom_adapt_learning_rate(args.learning_rate, args.min_learning_rate, args.lr_reduce, args.lr_increase))
+    elif args.cyclical_lr:
+      trainer.extend(cyclical_learning_rate(args.min_learning_rate, args.learning_rate, args.stepsize))
 
   trainer.run()
 
