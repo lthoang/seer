@@ -50,7 +50,7 @@ def parse_arguments():
   parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
   parser.add_argument('-do', '--dropout', default=0.0, type=float, help='NN dropout')
-  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
+  parser.add_argument('-rs', '--random_seed', type=int, default=None, help='Random seed value')
   parser.add_argument('-opt', '--optimizer', default='adam', choices=['adam', 'rmsprop', 'smorms3', 'rmspropgraves'], help='Optimizer')
   parser.add_argument('--amsgrad', action='store_true', help='Whether to use AMSGrad variant of Adam')
   args = parser.parse_args()
@@ -202,7 +202,8 @@ def main(args):
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
-  set_random_seed(args.random_seed, (args.gpu,))
+  if args.random_seed:
+    set_random_seed(args.random_seed, (args.gpu,))
 
   user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
   item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))

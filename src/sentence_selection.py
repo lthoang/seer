@@ -63,7 +63,7 @@ def parse_arguments():
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
-  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
+  parser.add_argument('-rs', '--random_seed', type=int, default=None, help='Random seed value')
   return parser.parse_args()
 
 def export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, strategy, alpha):
@@ -193,7 +193,8 @@ def getFacilitiesAndCustomers(item, candidates, aspect2demand):
 def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
-  set_random_seed(args.random_seed)
+  if args.random_seed:
+    set_random_seed(args.random_seed)
 
   train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
   test = pd.read_csv(os.path.join(args.indir, TEST_FILENAME))

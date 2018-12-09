@@ -22,7 +22,7 @@ def parse_arguments():
   parser.add_argument('-lu', '--lambdau', type=float, default=.01)
   parser.add_argument('-lh', '--lambdah', type=float, default=.01)
   parser.add_argument('-lv', '--lambdav', type=float, default=.01)
-  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
+  parser.add_argument('-rs', '--random_seed', type=int, default=None, help='Random seed value')
   parser.add_argument('--alpha', type=float, default=0.002, help='Learning rate')
   parser.add_argument('--ranking_coefficient', type=float, default=0.85, help='Weighting scalar for ranking prediction')
   return parser.parse_args()
@@ -197,7 +197,8 @@ class EfmOutputParser():
 def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
-  set_random_seed(args.random_seed)
+  if args.random_seed:
+    set_random_seed(args.random_seed)
   N = args.rating_scale
   train_file = os.path.join(args.indir, UIF_TRAIN_FILENAME)
   test_file = os.path.join(args.indir, UIF_TEST_FILENAME)

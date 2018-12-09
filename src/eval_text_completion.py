@@ -31,7 +31,7 @@ def parse_arguments():
   parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
   parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym', 'word-expand', 'synonym-expand', 'aspect-opinion-expand', 'aspect-opinion-synonym-expand', 'aspect-opinion-expand-within-opinions', 'aspect-opinion-synonym-expand-within-opinions'])
   parser.add_argument('-ek', '--expand_top_k', type=int, default=5)
-  parser.add_argument('-rs', '--random_seed', type=int, default=1034, help='Random seed value')
+  parser.add_argument('-rs', '--random_seed', type=int, default=None, help='Random seed value')
   parser.add_argument('--debug', action='store_true', help='Export full result for investigation')
   parser.set_defaults(debug=False)
   return parser.parse_args()
@@ -171,7 +171,8 @@ def main(args):
   if args.gpu >= 0:
     cuda.check_cuda_available()
     cuda.get_device(args.gpu).use()
-  set_random_seed(args.random_seed, (args.gpu,))
+  if args.random_seed:
+    set_random_seed(args.random_seed, (args.gpu,))
 
   strategy = args.strategy
   top_k = args.top_k
