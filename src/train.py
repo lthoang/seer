@@ -44,7 +44,7 @@ def parse_arguments():
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
   parser.add_argument('-cl', '--custom_lr', action='store_true', help='Custom adaptive learning rate')
   parser.add_argument('-cr', '--cyclical_lr', action='store_true', help='Cyclical learning rate')
-  parser.add_argument('-ss', '--stepsize', type=int, default=100, help='Cyclical learning rate')
+  parser.add_argument('-ss', '--stepsize', type=int, default=5, help='Step size')
   parser.add_argument('-lr_reduce', '--lr_reduce', type=float, default=0.1, help='Custom adaptive learning rate reduce factor')
   parser.add_argument('-lr_increase', '--lr_increase', type=float, default=0.1, help='Custom adaptive learning rate increase factor')
   parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
@@ -248,8 +248,9 @@ def main(args):
 
   if args.optimizer in ['rmsprop', 'smorms3', 'rmspropgraves']:
     if args.schedule_lr:
-      epoch_list = np.array(range(1, args.epoch + 1))
-      value_list = args.learning_rate * np.exp(-0.1 * (epoch_list))
+      epoch_list = np.array([i for i in range(1, int(args.epoch / args.stepsize) + 1)]).astype(np.int32)
+      value_list = args.learning_rate * args.lr_reduce ** epoch_list
+      epoch_list *= args.stepsize
       trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
     elif args.custom_lr:
       trainer.extend(custom_adapt_learning_rate(args.learning_rate, args.min_learning_rate, args.lr_reduce, args.lr_increase))
