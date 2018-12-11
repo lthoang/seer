@@ -93,7 +93,7 @@ class Context2Vec(chainer.Chain):
 
     accum_loss = None
     for y,x in zip(sent_y, sent_x):
-      loss = self.loss_func(y, x)
+      loss = self.loss_func(y, x) / (len(x) * len(sent_x))
       accum_loss = accum_loss + loss if accum_loss is not None else loss
 
     return accum_loss
@@ -210,7 +210,7 @@ class AspectSentiContext2Vec(chainer.Chain):
 
     accum_loss = None
     for y,x in zip(sent_y, sent_x):
-      loss = self.loss_func(y, x)
+      loss = self.loss_func(y, x) / (len(x) * len(sent_x))
       accum_loss = accum_loss + loss if accum_loss is not None else loss
 
     return accum_loss
@@ -320,7 +320,7 @@ class Context2VecAspectSenti(chainer.Chain):
 
     accum_loss = None
     for y,x in zip(sent_y, sent_x):
-      loss = self.loss_func(y, x)
+      loss = self.loss_func(y, x) / (len(x) * len(sent_x))
       accum_loss = accum_loss + loss if accum_loss is not None else loss
 
     return accum_loss
