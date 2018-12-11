@@ -40,7 +40,7 @@ def parse_arguments():
   parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
   parser.add_argument('-lr', '--learning_rate', type=float, default=0.001, help='Initial learning rate for RMSprop')
-  parser.add_argument('-mr', '--min_learning_rate', type=float, default=0.00001, help='Initial learning rate for RMSprop')
+  parser.add_argument('-mr', '--min_learning_rate', type=float, default=1e-45, help='Minimum learning rate')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
   parser.add_argument('-cl', '--custom_lr', action='store_true', help='Custom adaptive learning rate')
   parser.add_argument('-cr', '--cyclical_lr', action='store_true', help='Cyclical learning rate')
@@ -250,6 +250,7 @@ def main(args):
     if args.schedule_lr:
       epoch_list = np.array([i for i in range(1, int(args.epoch / args.stepsize) + 1)]).astype(np.int32)
       value_list = args.learning_rate * args.lr_reduce ** epoch_list
+      value_list[value_list < args.min_learning_rate] = args.min_learning_rate
       epoch_list *= args.stepsize
       trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
     elif args.custom_lr:
