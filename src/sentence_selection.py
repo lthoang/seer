@@ -30,6 +30,7 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'aspects',
   'aspect coverage',
   'bleu',
+  'geo_mean',
   'n-gram precisions',
   'bleu_full',
   "rouge_1/f_score",
@@ -106,6 +107,7 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
     'aspects': array2string(selectedAspects),
     'aspect coverage': aspectCoverage,
     'bleu': bleu_score[0],
+    'geo_mean': bleu_score[2],
     'n-gram precisions': array2string(bleu_score[1]),
     'bleu_full': bleu_score,
     'pos_aspects':  array2string([facilities_bk[i].extra[1] for i in selectedFacilities]),
@@ -116,8 +118,8 @@ def export_select_sentences(writer, train, test, user, item, index2aspect, aspec
     'n_aspects': len(aspect2count),
     'selected companies': array2string(selectedCompanies),
     'selected facilities': array2string(selectedFacilities),
-    'opening costs': array2string([c.cost for c in companies]),
-    'serving costs': array2string(costs)
+    # 'opening costs': array2string([c.cost for c in companies]),
+    # 'serving costs': array2string(costs)
     }
   result.update(rouge(gtSentences, selectedSentences))
   writer.writerow(result)
