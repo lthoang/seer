@@ -53,9 +53,9 @@ def main(args):
   with open(log_file) as f:
     log = json.load(f)
     val_losses = [ep['validation/main/loss'] for ep in log]
-    best_epoch = val_losses.index(min(val_losses))
-    if best_epoch > 0:
-      stepsize = best_epoch - 1
+    epoches = [ep['epoch'] for ep in log]
+    best_epoch = epoches[val_losses.index(min(val_losses))]
+    stepsize = best_epoch - 1
 
   print('Applying tuned params to full training process')
   tunedArgs = SimpleNamespace(**args.__dict__)
