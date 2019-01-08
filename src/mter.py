@@ -148,7 +148,7 @@ def cost_abs_sparse_BPR_SGD(G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, 
   print('Total lost:', error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR)
   return error_square1 + error_square2 + error_square3 - lmd_BPR*error_BPR + lmd_reg*error_reg
 
-class Mter():
+class MTER():
 
   def __init__(self, n_user, n_item, n_aspect, n_opinion, U0_dim=15, U1_dim=0, U2_dim=0, I0_dim=15, I1_dim=0, I2_dim=0, F0_dim=10, F1_dim=0, F2_dim=0, F3_dim=0, W0_dim=12, W1_dim=0, W2_dim=0, lambdaBPR=100, case=5, random_seed=0, eps=1e-8): # init params for model
     # G1,G2,G3,U0,U1,U2,I0,I1,I2,F0,F1,F2,F3,W0,W1,W2
@@ -307,7 +307,7 @@ class Mter():
     print('Done training')
     return self.G1, self.G2, self.G3, self.U0, self.U1, self.U2, self.I0, self.I1, self.I2, self.F0, self.F1, self.F2, self.F3, self.W0, self.W1, self.W2
 
-class MterEvaluator():
+class MTEREvaluator():
   def __init__(self, index_path='./data', mter_path='./data/mter_result', case=5):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
@@ -437,7 +437,7 @@ def main(args):
   n_aspect = max(aspect2index.values()) + 1
   n_opinion = max(opinion2index.values()) + 1
   train, test = get_dataset(args.indir, n_user, n_item, n_aspect, n_opinion)
-  mter = Mter(n_user, n_item, n_aspect, n_opinion)
+  mter = MTER(n_user, n_item, n_aspect, n_opinion)
   [G1, G2, G3, U0, U1, U2, I0, I1, I2, F0, F1, F2, F3, W0, W1, W2] = mter.train(train, max_iter=max_iter, lr=0.1)
   print('Export all weights')
   export_dense_tensor(G1, os.path.join(args.out, 'G1'))
@@ -458,7 +458,7 @@ def main(args):
   export_dense_matrix(W2, os.path.join(args.out, 'W2'))
   print('Done export')
   # print('Test load exported data')
-  # parser = MterEvaluator(args.indir, args.out)
+  # parser = MTEREvaluator(args.indir, args.out)
 
 if __name__ == '__main__':
   main(parse_arguments())

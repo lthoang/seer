@@ -168,7 +168,7 @@ def get_predicted_ranking_scores(U1, U2, V, H1, H2, N, k=30, ranking_coefficient
   predicted_ranking_score = (ranking_coefficient / (k * N)) * X_.dot(Y_.T) + (1-ranking_coefficient) * A_
   return predicted_ranking_score
 
-class EfmOutputParser():
+class EFMOutputParser():
   def __init__(self, index_path='./data', efm_path='./data/efm_exported_result'):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))

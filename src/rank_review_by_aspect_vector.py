@@ -7,7 +7,7 @@ import argparse
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
-from efm import EfmOutputParser
+from efm import EFMOutputParser
 
 
 def parse_args():
@@ -51,7 +51,7 @@ def compute_cosine_similarity(x_list, y_list):
   return sim
 
 def main(args):
-  efm_parser = EfmOutputParser(args.indir, args.efm_dir)
+  efm_parser = EFMOutputParser(args.indir, args.efm_dir)
   test_df = pd.read_csv(os.path.join(args.indir, REVIEW_TEST_FILE))
   user_aspect = efm_parser.get_predicted_user_aspect_vec()
   test_df['predict_aspect_vec'] = test_df['reviewerID'].map(str).map(user_aspect)

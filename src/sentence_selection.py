@@ -2,8 +2,8 @@ from util import *
 from defs import *
 from bleu import compute_bleu
 from rouge import rouge
-from efm import EfmOutputParser
-from mter import MterEvaluator
+from efm import EFMOutputParser
+from mter import MTEREvaluator
 from random_seed import set_random_seed
 from uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
@@ -144,7 +144,7 @@ def main(args):
   train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
   test = pd.read_csv(os.path.join(args.indir, TEST_FILENAME))
 
-  efm_parser = EfmOutputParser(args.indir, args.efm_dir)
+  efm_parser = EFMOutputParser(args.indir, args.efm_dir)
   aspect2index = efm_parser.aspect2index
   index2aspect = {v:k for k,v in aspect2index.items()}
   aspectVectorByUser = efm_parser.get_predicted_user_aspect_vec()
