@@ -59,7 +59,7 @@ def main(args):
     'n_sentences',
     'aspect coverage',
     'bleu',
-    'geo_mean',
+    # 'geo_mean',
     'rouge_1/f_score',
     'rouge_1/r_score',
     'rouge_1/p_score',
@@ -83,7 +83,7 @@ def main(args):
     col_n_review = '{}_n_reviews'.format(idx)
     col_n_sentences = '{}_n_sentences'.format(idx)
     col_bleu = '{}_bleu'.format(idx)
-    col_geo_mean = '{}_geo_mean'.format(idx)
+    # col_geo_mean = '{}_geo_mean'.format(idx)
     col_ngramprecisions = '{}_n-gram precisions'.format(idx)
     col_bleu_full = '{}_bleu_full'.format(idx)
     col_rouge1f = '{}_rouge_1/f_score'.format(idx)
@@ -102,7 +102,7 @@ def main(args):
     full[col_n_review] = full['reviewID'].map(df['selected companies']).apply(lambda x: len(str(x).split(',')))
     full[col_n_sentences] = full['reviewID'].map(df['selected facilities']).apply(lambda x: len(str(x).split(',')))
     full[col_bleu] = full['reviewID'].map(df['bleu'])
-    full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
+    # full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
     full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
     full[col_bleu_full] = full['reviewID'].map(df['bleu_full'])
     full[col_rouge1f] = full['reviewID'].map(df['rouge_1/f_score'])
@@ -120,7 +120,7 @@ def main(args):
       np.mean(full[col_n_sentences]),
       np.mean(full[col_aspect_coverage]),
       np.mean(full[col_bleu]),
-      np.mean(full[col_geo_mean]),
+      # np.mean(full[col_geo_mean]),
       np.mean(full[col_rouge1f]),
       np.mean(full[col_rouge1r]),
       np.mean(full[col_rouge1p]),

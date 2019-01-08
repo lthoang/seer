@@ -10,6 +10,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
 from itertools import chain
 from tqdm import tqdm
+from summa import summarizer
 import os
 import csv
 import sys
@@ -60,70 +61,12 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
   parser.add_argument('-rs', '--random_seed', type=int, default=None, help='Random seed value')
   return parser.parse_args()
-
-def export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, strategy, alpha):
-  aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
-  userAspectVector = aspectVectorByUser[user]
-  gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
-  availableAspects = train[(train['asin'] == item)]['aspect'].tolist()
-  demands = getDemands(user, item, availableAspects, gtAspects)
-  aspect2demand = {facility.type: facility.demand for facility in demands}
-  candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
-  facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
-  facilities_bk = facilities.copy()
-  companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
-  costs = getCosts(facilities)
-  if 'no-aspect' in strategy:
-    total_sentences = sum(aspect2demand.values())
-    demands = [FacilityTypeDemand(DUMMY_ASPECT, total_sentences, None)]
-    aspect2demand = {facility.type: facility.demand for facility in demands}
-    for i in range(len(facilities)):
-      facilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
-      customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
-
-  if 'mip' in strategy:
-    selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, alpha)
-  elif 'random' in strategy:
-    selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
-
-  gtSentences = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
-  selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
-  selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
-  aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
-  bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
-  result = {
-    'user': user,
-    'item': item,
-    'gt sentences': gtSentences,
-    'gt aspects': array2string(gtAspects),
-    'demand': ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands]),
-    'selected': selectedSentences,
-    'aspects': array2string(selectedAspects),
-    'aspect coverage': aspectCoverage,
-    'bleu': bleu_score[0],
-    'geo_mean': bleu_score[2],
-    'n-gram precisions': array2string(bleu_score[1]),
-    'bleu_full': bleu_score,
-    'pos_aspects':  array2string([facilities_bk[i].extra[1] for i in selectedFacilities]),
-    'pos_opinions': array2string([facilities_bk[i].extra[0] for i in selectedFacilities]),
-    'source': array2string([companies[i].name for i in range(len(companies)) if i in selectedCompanies]),
-    'n_reviews': len(companies),
-    'n_sentences': len(facilities),
-    'n_aspects': len(aspect2count),
-    'selected companies': array2string(selectedCompanies),
-    'selected facilities': array2string(selectedFacilities),
-    # 'opening costs': array2string([c.cost for c in companies]),
-    # 'serving costs': array2string(costs)
-    }
-  result.update(rouge(gtSentences, selectedSentences))
-  writer.writerow(result)
-  print('Done export for user %s item %s' % (user, item), 'result', result)
 
 def randomSelectSentences(companies, facilities, aspect2demand):
   demands = aspect2demand.copy()
@@ -228,7 +171,105 @@ def main(args):
     writer.writeheader()
     for user, item, aspects, aspectCounts in tqdm(zip(target['reviewerID'], target['asin'], target['aspects'], target['aspectCounts'])):
       try:
-        export_select_sentences(writer, train, test, user, item, index2aspect, aspects, aspectCounts, aspectVectorByUser, reviewerOfReview, args.strategy, args.alpha)
+        gtSentences = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
+        gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
+        aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
+        availableAspects = train[(train['asin'] == item)]['aspect'].tolist()
+        userAspectVector = aspectVectorByUser[user]
+        demands = getDemands(user, item, availableAspects, gtAspects)
+        aspect2demand = {facility.type: facility.demand for facility in demands}
+        demand = ', '.join(['{}={}'.format(k, v) for k,v in aspect2demand.items()])
+
+        if 'textrank' in args.strategy:
+          candidates = train[(train['asin'] == item)]
+          sentences = list(set(candidates['sentence'].tolist()))
+          ratio = 1.0 * sum(aspect2demand.values()) / len(sentences)
+          summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
+          if len(summary) == 0:
+            continue
+          sentences = [s.strip() for s in summary.strip().split('.')]
+          selectedSentences = []
+          selectedAspects = []
+          aspectPositions = []
+          opinionPositions = []
+          reviewIDs = []
+          selectedCompanies = []
+          selectedFacilities = []
+          checked = set()
+          for idx, row in candidates.iterrows():
+            if (row['reviewID'], row['sentence']) in checked:
+              continue
+            checked.add((row['reviewID'], row['sentence']))
+            if row['sentence'] in sentences:
+              selectedSentences.append(row['sentence'])
+              selectedAspects.append(row['aspect'])
+              if row['reviewID'] not in selectedCompanies:
+                selectedCompanies.append(row['reviewID'])
+              selectedFacilities.append(row['index'])
+              aspectPositions.append(row['aspect_pos'])
+              opinionPositions.append(row['opinion_pos'])
+              reviewIDs.append(row['reviewID'])
+          # selected = candidates[(candidates['sentence'].isin(sentences))]
+          selectedSentences = ' . '.join(selectedSentences)
+          aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+          # if len(selectedFacilities) != sum(aspect2demand.values()):
+          #   import pdb; pdb.set_trace()
+        else:
+          candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
+          facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
+          facilities_bk = facilities.copy()
+          companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
+          costs = getCosts(facilities)
+          if 'no-aspect' in args.strategy:
+            total_sentences = sum(aspect2demand.values())
+            demands = [FacilityTypeDemand(DUMMY_ASPECT, total_sentences, None)]
+            aspect2demand = {facility.type: facility.demand for facility in demands}
+            for i in range(len(facilities)):
+              facilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
+              customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
+
+          if 'mip' in args.strategy:
+            selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, args.alpha)
+          elif 'random' in args.strategy:
+            selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
+
+          selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
+          selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
+          aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+          aspectPositions = array2string([facilities_bk[i].extra[1] for i in selectedFacilities])
+          opinionPositions = array2string([facilities_bk[i].extra[0] for i in selectedFacilities])
+          reviewIDs = array2string([companies[i].name for i in range(len(companies)) if i in selectedCompanies])
+          demand = ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands])
+
+        n_reviews = len(set(candidates['reviewID']))
+        n_sentences = len(candidates)
+        bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
+        result = {
+          'user': user,
+          'item': item,
+          'gt sentences': gtSentences,
+          'gt aspects': array2string(gtAspects),
+          'demand': demand,
+          'selected': selectedSentences,
+          'aspects': array2string(selectedAspects),
+          'aspect coverage': aspectCoverage,
+          'bleu': bleu_score[0],
+          'geo_mean': bleu_score[2],
+          'n-gram precisions': array2string(bleu_score[1]),
+          'bleu_full': bleu_score,
+          'pos_aspects': aspectPositions,
+          'pos_opinions': opinionPositions,
+          'source': reviewIDs,
+          'n_reviews': n_reviews,
+          'n_sentences': n_sentences,
+          'n_aspects': len(aspect2count),
+          'selected companies': array2string(selectedCompanies),
+          'selected facilities': array2string(selectedFacilities),
+          }
+        result.update(rouge(gtSentences, selectedSentences))
+
+        writer.writerow(result)
+        print('Done export for user %s item %s' % (user, item), 'result', result)
       except Exception:
         exc_type, exc_value, exc_traceback = sys.exc_info()
         print("*** print_tb:")
