@@ -4,6 +4,7 @@ from bleu import compute_bleu
 from rouge import rouge
 from efm import EFMOutputParser
 from mter import MTEREvaluator
+from metrics import pairs_coherence
 from random_seed import set_random_seed
 from uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
@@ -25,9 +26,11 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'user',
   'item',
   'gt sentences',
+  'gt coherence',
   'gt aspects',
   'demand',
   'selected',
+  'coherence',
   'aspects',
   'aspect coverage',
   'bleu',
@@ -151,6 +154,8 @@ def main(args):
 
   train = train.reset_index()
   train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
+  train['instance'] = train['reviewID'].map(str) + '-' + train['sentence'].map(str)
+  train.drop_duplicates('instance', inplace=True)
   itemAspectCount = train.groupby(['asin','aspect']).size().reset_index(name='count')
   itemAspect = itemAspectCount.groupby(['asin'])['aspect'].apply(list).reset_index()
   itemAspect['count'] = itemAspect['asin'].map(itemAspectCount.groupby(['asin'])['count'].apply(list))
@@ -182,12 +187,13 @@ def main(args):
 
         if 'textrank' in args.strategy:
           candidates = train[(train['asin'] == item)]
-          sentences = list(set(candidates['sentence'].tolist()))
-          ratio = 1.0 * sum(aspect2demand.values()) / len(sentences)
-          summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
-          if len(summary) == 0:
-            continue
-          sentences = [s.strip() for s in summary.strip().split('.')]
+          sentences = candidates['sentence'].tolist()
+          k_sentences = sum(aspect2demand.values())
+          total_sentences = len(sentences)
+          if total_sentences > k_sentences:
+            ratio = 1. * k_sentences / total_sentences + 10e-8
+            summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
+            sentences = [s.strip() for s in summary.strip().split('.') if len(s) > 0]
           selectedSentences = []
           selectedAspects = []
           aspectPositions = []
@@ -197,10 +203,10 @@ def main(args):
           selectedFacilities = []
           checked = set()
           for idx, row in candidates.iterrows():
-            if (row['reviewID'], row['sentence']) in checked:
-              continue
             checked.add((row['reviewID'], row['sentence']))
             if row['sentence'] in sentences:
+              if selectedSentences.count(row['sentence']) >= sentences.count(row['sentence']):
+                continue
               selectedSentences.append(row['sentence'])
               selectedAspects.append(row['aspect'])
               if row['reviewID'] not in selectedCompanies:
@@ -209,11 +215,8 @@ def main(args):
               aspectPositions.append(row['aspect_pos'])
               opinionPositions.append(row['opinion_pos'])
               reviewIDs.append(row['reviewID'])
-          # selected = candidates[(candidates['sentence'].isin(sentences))]
           selectedSentences = ' . '.join(selectedSentences)
           aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
-          # if len(selectedFacilities) != sum(aspect2demand.values()):
-          #   import pdb; pdb.set_trace()
         else:
           candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
           facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
@@ -244,13 +247,17 @@ def main(args):
         n_reviews = len(set(candidates['reviewID']))
         n_sentences = len(candidates)
         bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
+        gtCoherence = pairs_coherence([s.split() for s in gtSentences.split('.')])
+        selectedCoherence = pairs_coherence([s.split() for s in selectedSentences.split('.')])
         result = {
           'user': user,
           'item': item,
           'gt sentences': gtSentences,
+          'gt coherence': gtCoherence,
           'gt aspects': array2string(gtAspects),
           'demand': demand,
           'selected': selectedSentences,
+          'coherence': selectedCoherence,
           'aspects': array2string(selectedAspects),
           'aspect coverage': aspectCoverage,
           'bleu': bleu_score[0],
