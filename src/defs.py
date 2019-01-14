@@ -45,6 +45,7 @@ DATA_FIELD_NAMES = ['reviewerID', 'asin', 'overall', 'score', 'aspect_pos', 'asp
 RANKING_FILENAME = 'rankings.json'
 FULL_TEST_RESULTS_FILENAME = 'full.json'
 RESULT_FILENAME = 'results.csv'
+EXPLANATION_OUTPUT_FILENAME = 'explanations.csv'
 SENTENCE_SELECTION_OUTPUT_FILENAME = 'sentence_selection_result.csv'
 SENTENCE_SELECTION_EVAL_FILENAME = 'sentence_selection_eval.csv'
 SENTENCE_SELECTION_SUMMARY_FILENAME = 'sentence_selection_summary.csv'

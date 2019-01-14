@@ -312,7 +312,10 @@ class MTEREvaluator():
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
     self.aspect2index = load_dict(os.path.join(index_path, ASPECT_DICT_FILENAME))
+    self.index2aspect = {v:k for k,v in self.aspect2index.items()}
     self.opinion2index = load_dict(os.path.join(index_path, OPINION_DICT_FILENAME))
+    self.index2opinion = {v:k for k,v in self.opinion2index.items()}
+    self.F_num = max(self.aspect2index.values()) + 1
     self.G1 = load_dense_tensor(os.path.join(mter_path, 'G1'))
     self.G2 = load_dense_tensor(os.path.join(mter_path, 'G2'))
     self.G3 = load_dense_tensor(os.path.join(mter_path, 'G3'))
@@ -349,6 +352,27 @@ class MTEREvaluator():
     aspect_id = self.aspect2index[key[2]]
     aspect_v = self.getAspectVector(key)
     return aspect_v[aspect_id]
+
+  def getTopKAspects(self, key, candidates, topK=3):
+    candidates = [w for w in candidates if w in self.aspect2index]
+    candidateIds = [self.aspect2index[w] for w in candidates]
+    aspectVector = self.getAspectVector(key)[candidateIds]
+    return [candidates[i] for i in aspectVector.argsort()[-topK:][::-1]]
+
+  def getOpinionVector(self, key):
+    userId = self.user2index[key[0]]
+    itemId = self.item2index[key[1]]
+    aspect = key[2][0:key[2].index('/')] if '/' in key[2] else key[2]
+    aspectId = self.aspect2index[aspect]
+    userOpinionVector = multi_sps_feature_case(self.G2, self.U_task2, self.F_task2_u[0:self.F_num], self.W_task2_u, self.case, [userId, aspectId])
+    itemOpinionVector = multi_sps_feature_case(self.G3, self.I_task2, self.F_task2_i[0:self.F_num], self.W_task2_i, self.case, [itemId, aspectId])
+    return userOpinionVector * itemOpinionVector
+
+  def getTopKOpinions(self, key, candidates, topK=3):
+    candidates = [w for w in candidates if w in self.opinion2index]
+    candidateIds = [self.opinion2index[w] for w in candidates]
+    opinionVector = self.getOpinionVector(key)[candidateIds]
+    return [candidates[i] for i in opinionVector.argsort()[-topK:][::-1]]
 
 def get_dataset(path, n_user, n_item, n_aspect, n_opinion, N=5):
   train_uif_file = os.path.join(path, UIF_TRAIN_FILENAME)
