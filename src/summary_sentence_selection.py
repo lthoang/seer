@@ -44,22 +44,27 @@ def main(args):
     if os.path.exists(result_path):
       generated = pd.read_csv(result_path)
       generated['reviewID'] = generated['user'].map(str) + '-' + generated['item'].map(str)
+      generated['sentence_count'] = generated['selected facilities'].apply(lambda x: len(x.split(',')))
       dfs.append(generated)
       ids.append(prefix)
     else:
       print('WARN - File not found {}'.format(result_path))
 
+  coherenceReviewIds = set(full['reviewID'])
   reviewIds = set(full['reviewID'])
   for df in dfs:
     reviewIds = reviewIds.intersection(set(df['reviewID']))
+    coherenceReviewIds = coherenceReviewIds.intersection(set(df[df['sentence_count'] > 1]['reviewID']))
 
   headers = [
     'id',
     'n_review',
     'n_sentences',
+    'gt coherence',
+    'coherence',
     'aspect coverage',
     'bleu',
-    # 'geo_mean',
+    'geo_mean',
     'rouge_1/f_score',
     # 'rouge_1/r_score',
     # 'rouge_1/p_score',
@@ -82,8 +87,10 @@ def main(args):
     col_aspect_coverage = '{}_aspect coverage'.format(idx)
     col_n_review = '{}_n_reviews'.format(idx)
     col_n_sentences = '{}_n_sentences'.format(idx)
+    col_gt_coherence = '{}_gt_coherence'.format(idx)
+    col_coherence = '{}_coherence'.format(idx)
     col_bleu = '{}_bleu'.format(idx)
-    # col_geo_mean = '{}_geo_mean'.format(idx)
+    col_geo_mean = '{}_geo_mean'.format(idx)
     col_ngramprecisions = '{}_n-gram precisions'.format(idx)
     col_bleu_full = '{}_bleu_full'.format(idx)
     col_rouge1f = '{}_rouge_1/f_score'.format(idx)
@@ -101,8 +108,10 @@ def main(args):
     full[col_aspect_coverage] = full['reviewID'].map(df['aspect coverage'])
     full[col_n_review] = full['reviewID'].map(df['selected companies']).apply(lambda x: len(str(x).split(',')))
     full[col_n_sentences] = full['reviewID'].map(df['selected facilities']).apply(lambda x: len(str(x).split(',')))
+    full[col_gt_coherence] = full['reviewID'].map(df['gt coherence'])
+    full[col_coherence] = full['reviewID'].map(df['coherence'])
     full[col_bleu] = full['reviewID'].map(df['bleu'])
-    # full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
+    full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
     full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
     full[col_bleu_full] = full['reviewID'].map(df['bleu_full'])
     full[col_rouge1f] = full['reviewID'].map(df['rouge_1/f_score'])
@@ -118,9 +127,11 @@ def main(args):
       idx,
       np.mean(full[col_n_review]),
       np.mean(full[col_n_sentences]),
+      np.mean(full[full['reviewID'].isin(list(coherenceReviewIds))][col_gt_coherence]),
+      np.mean(full[full['reviewID'].isin(list(coherenceReviewIds))][col_coherence]),
       np.mean(full[col_aspect_coverage]),
       np.mean(full[col_bleu]),
-      # np.mean(full[col_geo_mean]),
+      np.mean(full[col_geo_mean]),
       np.mean(full[col_rouge1f]),
       # np.mean(full[col_rouge1r]),
       # np.mean(full[col_rouge1p]),
