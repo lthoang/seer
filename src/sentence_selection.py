@@ -2,7 +2,7 @@ from util import *
 from defs import *
 from bleu import compute_bleu
 from rouge import rouge
-from efm import EFMOutputParser
+from efm import EFMEvaluator
 from mter import MTEREvaluator
 from metrics import pairs_coherence
 from random_seed import set_random_seed
@@ -147,10 +147,10 @@ def main(args):
   train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
   test = pd.read_csv(os.path.join(args.indir, TEST_FILENAME))
 
-  efm_parser = EFMOutputParser(args.indir, args.efm_dir)
+  efm_parser = EFMEvaluator(args.indir, args.efm_dir)
   aspect2index = efm_parser.aspect2index
   index2aspect = {v:k for k,v in aspect2index.items()}
-  aspectVectorByUser = efm_parser.get_predicted_user_aspect_vec()
+  aspectVectorByUser = efm_parser.getPredictedUserAspectVec()
 
   train = train.reset_index()
   train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)

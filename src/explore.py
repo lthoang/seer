@@ -4,7 +4,6 @@ import re
 import six
 import traceback
 import argparse
-from nltk.tokenize import word_tokenize
 from chainer.backends import cuda
 import numpy as np
 from nltk.tokenize import word_tokenize

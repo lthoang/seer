@@ -1,7 +1,7 @@
 from util import *
 from defs import *
 from metrics import *
-from efm import EFMOutputParser
+from efm import EFMEvaluator
 from mter import MTEREvaluator
 from random_seed import set_random_seed
 from uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext

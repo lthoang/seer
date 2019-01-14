@@ -7,7 +7,7 @@ import multiprocessing as mp
 from tqdm import tqdm
 from util import *
 from defs import *
-from efm import EFMOutputParser
+from efm import EFMEvaluator
 from mter import MTEREvaluator
 
 def parse_args():
@@ -50,7 +50,7 @@ def main(args):
   test = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
   test = test[test['opinion'].isin(list(train['opinion']))] # keep only opinions appear in training data
 
-  efm_parser = EFMOutputParser(args.indir, args.efm_dir)
+  efm_parser = EFMEvaluator(args.indir, args.efm_dir)
   mter_parser = MTEREvaluator(args.indir, args.mter_dir)
   mp.Process(target=export_text_completion_data, args=(train, efm_parser, mter_parser, os.path.join(args.out, TRAIN_FILENAME))).start()
   mp.Process(target=export_text_completion_data, args=(validation, efm_parser, mter_parser, os.path.join(args.out, VALIDATION_FILENAME))).start()
