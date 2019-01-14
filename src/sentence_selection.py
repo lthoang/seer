@@ -64,7 +64,7 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -216,7 +216,51 @@ def main(args):
               opinionPositions.append(row['opinion_pos'])
               reviewIDs.append(row['reviewID'])
           selectedSentences = ' . '.join(selectedSentences)
-          aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+        elif 'review-selection' in args.strategy:
+          candidates = train[(train['asin'] == item)]
+          if 'user-aspect' in args.strategy:
+            otherReviewers = list(set(candidates['reviewerID'].tolist()))
+            userAspectVectors = [aspectVectorByUser[u] for u in otherReviewers]
+            scores = cosine_similarity([userAspectVector], userAspectVectors)[0].tolist()
+            idx = scores.index(max(scores))
+            similarReviewer = otherReviewers[idx]
+            selected = candidates[(candidates['reviewerID'] == similarReviewer)]
+            selectedSentences = ' . '.join(selected['sentence'].tolist())
+            selectedAspects = selected['aspect'].tolist()
+            aspectPositions = selected['aspect_pos'].tolist()
+            opinionPositions = selected['opinion_pos'].tolist()
+            selectedFacilities = selected['index'].tolist()
+            selectedCompanies = list(set(selected['reviewID'].tolist()))
+            reviewIDs = list(set(selected['reviewID'].tolist()))
+          elif 'tf-idf' in args.strategy:
+            reviewers = [user]
+            reviewers += list(set(candidates['reviewerID'].tolist()))
+            corpus = [' . '.join(train[(train['reviewerID']==u)]['sentence'].tolist()) for u in reviewers]
+            vectorizer = TfidfVectorizer()
+            X = vectorizer.fit_transform(corpus)
+            scores = cosine_similarity(X,X)[0][1:].tolist()
+            idx = scores.index(max(scores))
+            similarReviewer = reviewers[1:][idx]
+            selected = candidates[(candidates['reviewerID'] == similarReviewer)]
+            selectedSentences = ' . '.join(selected['sentence'].tolist())
+            selectedAspects = selected['aspect'].tolist()
+            aspectPositions = selected['aspect_pos'].tolist()
+            opinionPositions = selected['opinion_pos'].tolist()
+            selectedFacilities = selected['index'].tolist()
+            selectedCompanies = list(set(selected['reviewID'].tolist()))
+            reviewIDs = list(set(selected['reviewID'].tolist()))
+          elif 'comprehensive' in args.strategy:
+            temp = candidates.groupby(['reviewID'])['aspect'].apply(list).reset_index()
+            temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x))) / len(gtAspects))
+            idx = temp.sort_values(by=['coverage'], ascending=False)['reviewID'].tolist()[0]
+            selected = candidates[(candidates['reviewID'] == idx)]
+            selectedSentences = ' . '.join(selected['sentence'].tolist())
+            selectedAspects = selected['aspect'].tolist()
+            aspectPositions = selected['aspect_pos'].tolist()
+            opinionPositions = selected['opinion_pos'].tolist()
+            selectedFacilities = selected['index'].tolist()
+            selectedCompanies = list(set(selected['reviewID'].tolist()))
+            reviewIDs = list(set(selected['reviewID'].tolist()))
         else:
           candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
           facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
@@ -238,12 +282,12 @@ def main(args):
 
           selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
           selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
-          aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
           aspectPositions = array2string([facilities_bk[i].extra[1] for i in selectedFacilities])
           opinionPositions = array2string([facilities_bk[i].extra[0] for i in selectedFacilities])
           reviewIDs = array2string([companies[i].name for i in range(len(companies)) if i in selectedCompanies])
           demand = ', '.join(['{}={}'.format(facility.type, facility.demand) for facility in demands])
 
+        aspectCoverage = len(lcs(sorted(gtAspects), sorted(selectedAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
         n_reviews = len(set(candidates['reviewID']))
         n_sentences = len(candidates)
         bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
