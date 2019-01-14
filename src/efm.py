@@ -191,7 +191,7 @@ class EFMEvaluator():
     estimatedX = self.getEstimatedX()
     aspectVectorByUser = {}
     for user, userId in self.user2index.items():
-      aspectVectorByUser[user] = estimatedX[user_id]
+      aspectVectorByUser[user] = estimatedX[userId]
     return aspectVectorByUser
 
   def getItemAspectScore(self, key):

@@ -6,6 +6,7 @@ from model_reader import ModelReader
 from sklearn.metrics.pairwise import cosine_similarity
 from tqdm import tqdm
 import os
+import re
 import sys
 import csv
 import argparse
@@ -65,8 +66,8 @@ def main(args):
     for user, item, gtSentences, selectedSentences, aspectPositions, opinionPositions in tqdm(zip(target['user'], target['item'], target['gt sentences'], target['selected'], target['pos_aspects'].map(str), target['pos_opinions'].map(str))):
       try:
         sentences = [sentence.strip() for sentence in selectedSentences.split('.')]
-        opinionPositions = [int(position) for position in opinionPositions.split(',')]
-        aspectPositions = [int(position) for position in aspectPositions.split(',')]
+        opinionPositions = [int(float(position)) for position in re.sub("[\[\]]","", opinionPositions).split(',')]
+        aspectPositions = [int(float(position)) for position in re.sub("[\[\]]","", aspectPositions).split(',')]
         generatedSentences = []
         for sentence, aspectPosition, opinionPosition in zip(sentences, aspectPositions, opinionPositions):
           sentence = sentence.split()
