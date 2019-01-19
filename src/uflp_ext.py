@@ -61,9 +61,9 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
   selectedFacilities = []
   selectedCompanies = []
   if msol:
-    selectedFacilities += [i for i in range(n_facility) if (msol[facilityType[i]] < n_type)]
-    selectedCompanies += [i for i in range(n_company) if msol[openCompany[i]] == 1]
-  return selectedFacilities, selectedCompanies
+    selectedFacilities = [i for i in range(n_facility) if (msol[facilityType[i]] < n_type)]
+    selectedCompanies = list(set([facilityCompany[i] for i in selectedFacilities]))
+  return msol, selectedFacilities, selectedCompanies
 
 def main():
   companies = [
@@ -111,7 +111,7 @@ def main():
     [1, 1, 1, 1, 1, 1, 1, 0.02]
   ])
 
-  selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, facilityDemands, costs)
+  solution, selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, facilityDemands, costs)
   for i in selectedFacilities:
     print(facilities[i])
   for i in selectedCompanies:

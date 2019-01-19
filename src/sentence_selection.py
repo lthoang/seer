@@ -15,6 +15,7 @@ from summa import summarizer
 import os
 import csv
 import sys
+import time
 import argparse
 import traceback
 import pandas as pd
@@ -57,7 +58,13 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'selected companies',
   'selected facilities',
   'opening costs',
-  'serving costs'
+  'serving costs',
+  'preprocess time',
+  'solving time',
+  'total time',
+  'objective value',
+  'objective bound',
+  'objective gap'
   ]
 
 DUMMY_ASPECT = '<DUM>'
@@ -66,7 +73,7 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['greedy', 'mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -93,6 +100,16 @@ def randomSelectSentences(companies, facilities, aspect2demand):
         selectedCompanies.append(selectedCompany)
 
   return selectedFacilities, selectedCompanies
+
+def greedySelectSentences(companies, facilities, aspect2demand):
+  demands = aspect2demand.copy()
+  selectedFacilities = []
+  selectedCompanies = []
+
+  # TODO: greedy sentence selection
+
+  return None, selectedFacilities, selectedCompanies
+
 
 def getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities):
   companies = []
@@ -178,6 +195,11 @@ def main(args):
     writer.writeheader()
     for user, item, aspects, aspectCounts in tqdm(zip(target['reviewerID'], target['asin'], target['aspects'], target['aspectCounts'])):
       try:
+        startTime = time.time()
+        objectiveValue = None
+        objectiveBound = None
+        objectiveGap = None
+        solveTime = None
         gtSentences = ' . '.join(test[(test['reviewerID'] == user) & (test['asin'] == item)]['sentence'].tolist())
         gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
         aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
@@ -192,10 +214,14 @@ def main(args):
           sentences = candidates['sentence'].tolist()
           k_sentences = sum(aspect2demand.values())
           total_sentences = len(sentences)
+          curTime = time.time()
+          preprocessTime = curTime - startTime
           if total_sentences > k_sentences:
             ratio = 1. * k_sentences / total_sentences + 10e-8
             summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
             sentences = [s.strip() for s in summary.strip().split('.') if len(s) > 0]
+          now = time.time()
+          solveTime = now - curTime
           selectedSentences = []
           selectedAspects = []
           aspectPositions = []
@@ -220,6 +246,8 @@ def main(args):
           selectedSentences = ' . '.join(selectedSentences)
         elif 'review-selection' in args.strategy:
           candidates = train[(train['asin'] == item)]
+          curTime = time.time()
+          preprocessTime = curTime - startTime
           if 'user-aspect' in args.strategy:
             otherReviewers = list(set(candidates['reviewerID'].tolist()))
             userAspectVectors = [aspectVectorByUser[u] for u in otherReviewers]
@@ -227,6 +255,8 @@ def main(args):
             idx = scores.index(max(scores))
             similarReviewer = otherReviewers[idx]
             selected = candidates[(candidates['reviewerID'] == similarReviewer)]
+            now = time.time()
+            solveTime = now - curTime
             selectedSentences = ' . '.join(selected['sentence'].tolist())
             selectedAspects = selected['aspect'].tolist()
             aspectPositions = selected['aspect_pos'].tolist()
@@ -244,6 +274,8 @@ def main(args):
             idx = scores.index(max(scores))
             similarReviewer = reviewers[1:][idx]
             selected = candidates[(candidates['reviewerID'] == similarReviewer)]
+            now = time.time()
+            solveTime = now - curTime
             selectedSentences = ' . '.join(selected['sentence'].tolist())
             selectedAspects = selected['aspect'].tolist()
             aspectPositions = selected['aspect_pos'].tolist()
@@ -256,6 +288,8 @@ def main(args):
             temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x))) / len(gtAspects))
             idx = temp.sort_values(by=['coverage'], ascending=False)['reviewID'].tolist()[0]
             selected = candidates[(candidates['reviewID'] == idx)]
+            now = time.time()
+            solveTime = now - curTime
             selectedSentences = ' . '.join(selected['sentence'].tolist())
             selectedAspects = selected['aspect'].tolist()
             aspectPositions = selected['aspect_pos'].tolist()
@@ -276,11 +310,23 @@ def main(args):
             for i in range(len(facilities)):
               facilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
               customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
-
+          curTime = time.time()
+          preprocessTime = curTime - startTime
           if 'mip' in args.strategy:
-            selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, args.alpha)
+            solution, selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, demands, costs, args.alpha)
+            if solution.get_objective_values() is not None:
+              objectiveValue = solution.get_objective_values()[0]
+            if solution.get_objective_bounds() is not None:
+              objectiveBound = solution.get_objective_bounds()[0]
+            if solution.get_objective_gaps() is not None:
+              objectiveGap = solution.get_objective_gaps()[0]
+            solveTime = solution.get_solve_time()
+          if 'greedy' == args.strategy:
+            solution, selectedFacilities, selectedCompanies = greedySelectSentences(companies, facilities, aspect2demand)
           elif 'random' in args.strategy:
             selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
+            now = time.time()
+            solveTime = now - curTime
 
           selectedAspects = [facilities_bk[i].type for i in selectedFacilities]
           selectedSentences = ' . '.join([facilities[i].content for i in selectedFacilities])
@@ -297,6 +343,8 @@ def main(args):
         selectedCoherenceJaccard = pairs_coherence(selectedSentences.split('.'), sim_type='jaccard')
         gtCoherenceCosine = pairs_coherence(gtSentences.split('.'), sim_type='cosine')
         selectedCoherenceCosine = pairs_coherence(selectedSentences.split('.'), sim_type='cosine')
+        now = time.time()
+        totalTime = now - startTime
         result = {
           'user': user,
           'item': item,
@@ -322,6 +370,12 @@ def main(args):
           'n_aspects': len(aspect2count),
           'selected companies': array2string(selectedCompanies),
           'selected facilities': array2string(selectedFacilities),
+          'preprocess time': preprocessTime,
+          'solving time': solveTime,
+          'total time': totalTime,
+          'objective value': objectiveValue,
+          'objective bound': objectiveBound,
+          'objective gap': objectiveGap
           }
         result.update(rouge(gtSentences, selectedSentences))
 
