@@ -26,11 +26,13 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
   'user',
   'item',
   'gt sentences',
-  'gt coherence',
+  'gt coherence cosine',
+  'gt coherence jaccard',
   'gt aspects',
   'demand',
   'selected',
-  'coherence',
+  'coherence cosine',
+  'coherence jaccard',
   'aspects',
   'aspect coverage',
   'bleu',
@@ -291,17 +293,21 @@ def main(args):
         n_reviews = len(set(candidates['reviewID']))
         n_sentences = len(candidates)
         bleu_score = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
-        gtCoherence = pairs_coherence([s.split() for s in gtSentences.split('.')])
-        selectedCoherence = pairs_coherence([s.split() for s in selectedSentences.split('.')])
+        gtCoherenceJaccard = pairs_coherence(gtSentences.split('.'), sim_type='jaccard')
+        selectedCoherenceJaccard = pairs_coherence(selectedSentences.split('.'), sim_type='jaccard')
+        gtCoherenceCosine = pairs_coherence(gtSentences.split('.'), sim_type='cosine')
+        selectedCoherenceCosine = pairs_coherence(selectedSentences.split('.'), sim_type='cosine')
         result = {
           'user': user,
           'item': item,
           'gt sentences': gtSentences,
-          'gt coherence': gtCoherence,
+          'gt coherence jaccard': gtCoherenceJaccard,
+          'gt coherence cosine': gtCoherenceCosine,
           'gt aspects': array2string(gtAspects),
           'demand': demand,
           'selected': selectedSentences,
-          'coherence': selectedCoherence,
+          'coherence jaccard': selectedCoherenceJaccard,
+          'coherence cosine': selectedCoherenceCosine,
           'aspects': array2string(selectedAspects),
           'aspect coverage': aspectCoverage,
           'bleu': bleu_score[0],

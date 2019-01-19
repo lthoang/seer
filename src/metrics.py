@@ -1,4 +1,6 @@
 from nltk.translate.bleu_score import sentence_bleu
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 from itertools import combinations
 from bleu import compute_bleu
 import numpy as np
@@ -38,7 +40,7 @@ def coherence(T):
   n = len(T)
   return sum([2 * jaccard_similarity(T[i], T[i+1]) for i in range(n - 1)]) / (n - 1)
 
-def pairs_coherence(T):
+def pairs_coherence(T, sim_type='jaccard'):
   n = len(T)
   if n == 1:
     return 1.
@@ -46,4 +48,15 @@ def pairs_coherence(T):
     return 0.
   r = 2
   c = math.factorial(n) / (math.factorial(r) * math.factorial(n - r))
-  return sum([2 * jaccard_similarity(si, sj) for si,sj in combinations(T, r)]) / c
+  if sim_type == 'jaccard':
+    similarities = [2 * jaccard_similarity(si.split(), sj.split()) for si,sj in combinations(T, r)]
+  elif sim_type == 'cosine':
+    vectorizer = CountVectorizer()
+    similarities = []
+    for si, sj in combinations(T, r):
+      X = vectorizer.fit_transform([si, sj])
+      [vi, vj] = X.toarray()
+      vi = np.array(vi) / len(si)
+      vj = np.array(vj) / len(sj)
+      similarities.append(cosine_similarity([vi], [vj]).sum())
+  return sum(similarities) / c

@@ -44,7 +44,8 @@ def main(args):
     if os.path.exists(result_path):
       generated = pd.read_csv(result_path)
       generated['reviewID'] = generated['user'].map(str) + '-' + generated['item'].map(str)
-      generated['sentence_count'] = generated['selected facilities'].apply(lambda x: len(x.split(',')))
+      generated['sentence_count'] = generated['selected'].apply(lambda x: len(x.split('.')))
+      generated['gt_sentence_count'] = generated['gt sentences'].apply(lambda x: len(x.split('.')))
       dfs.append(generated)
       ids.append(prefix)
     else:
@@ -55,6 +56,7 @@ def main(args):
   for df in dfs:
     reviewIds = reviewIds.intersection(set(df['reviewID']))
     coherenceReviewIds = coherenceReviewIds.intersection(set(df[df['sentence_count'] > 1]['reviewID']))
+    coherenceReviewIds = coherenceReviewIds.intersection(set(df[df['gt_sentence_count'] > 1]['reviewID']))
 
   headers = [
     'id',
@@ -108,8 +110,8 @@ def main(args):
     full[col_aspect_coverage] = full['reviewID'].map(df['aspect coverage'])
     full[col_n_review] = full['reviewID'].map(df['selected companies']).apply(lambda x: len(str(x).split(',')))
     full[col_n_sentences] = full['reviewID'].map(df['selected facilities']).apply(lambda x: len(str(x).split(',')))
-    full[col_gt_coherence] = full['reviewID'].map(df['gt coherence'])
-    full[col_coherence] = full['reviewID'].map(df['coherence'])
+    full[col_gt_coherence] = full['reviewID'].map(df['gt coherence cosine'])
+    full[col_coherence] = full['reviewID'].map(df['coherence cosine'])
     full[col_bleu] = full['reviewID'].map(df['bleu'])
     full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
     full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
