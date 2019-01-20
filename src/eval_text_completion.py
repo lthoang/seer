@@ -109,7 +109,7 @@ def getCandidateIds(aspect, model_reader, strategy, expand_top_k):
 
 def getCandidatesByAspect(model_reader, strategy, expand_top_k):
   word2index = model_reader.word2index
-  opinions = model_reader.opinion2index.keys()
+  opinions = [w for w in model_reader.opinion2index.keys() if w != '<UNK>']
   aspects = model_reader.aspect2index.keys()
   if strategy.startswith(('word', 'synonym')):
     candidates = [word2index[w] for w in opinions if w in word2index]
