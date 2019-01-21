@@ -41,6 +41,15 @@ EXPLANATION_OUTPUT_HEADER = [
   'n-gram precisions',
   'bleu_full',
   'rouge_l/f_score',
+  'comprehensive_coherence cosine',
+  'comprehensive_coherence jaccard',
+  'comprehensive_aspects',
+  'comprehensive_aspect coverage',
+  'comprehensive_bleu',
+  'comprehensive_geo_mean',
+  'comprehensive_n-gram precisions',
+  'comprehensive_bleu_full',
+  'comprehensive_rouge_l/f_score',
   'efm_coherence cosine',
   'efm_coherence jaccard',
   'efm_aspects',
@@ -63,6 +72,7 @@ EXPLANATION_OUTPUT_HEADER = [
   'max_aspect_demand_count',
   'gt_sentence_count',
   'sentence_count',
+  'comprehensive_sentence_count',
   'efm_sentence_count',
   'mter_sentence_count',
 ]
@@ -74,12 +84,43 @@ MTER_TEMPLATE = 'Its %s is %s'
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data', help='Input directory')
-  parser.add_argument('-d', '--data', type=str, default='dist/sentence_selection_result.csv')
+  parser.add_argument('-b', '--best_result_path', type=str, default='dist/sentence_selection_result.csv')
+  parser.add_argument('-c', '--comprehensive_result_path', type=str, default='dist/review-selection-comprehensive/sentence_selection_result.csv')
   parser.add_argument('-o', '--out', type=str, default='result', help='Ouput directory')
   parser.add_argument('-m', '--model', type=str, default='result/model.params', help='Context model for text completion task')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
   return parser.parse_args()
+
+def textCompletion(user, item, sentences, aspectPositions, opinionPositions, model_reader, efm, candidates, w_candidates, index2word):
+  n_aspect = max(model_reader.aspect2index.values()) + 1
+  sentences = [sentence.strip() for sentence in sentences.split('.')]
+  opinionPositions = [int(float(position)) for position in re.sub("[\[\]]","", opinionPositions).split(',')]
+  aspectPositions = [int(float(position)) for position in re.sub("[\[\]]","", aspectPositions).split(',')]
+  generatedSentences = []
+  for sentence, aspectPosition, opinionPosition in zip(sentences, aspectPositions, opinionPositions):
+    sentence = sentence.split()
+    aspect = sentence[aspectPosition]
+    aspectIndex = model_reader.aspect2index[aspect] if aspect in model_reader.aspect2index else model_reader.aspect2index['<UNK>']
+    aspect1hot = to_one_hot(aspectIndex, n_aspect)
+    key = (item, aspect)
+    score = efm.getItemAspectScore(key)
+    sentence_v = []
+    for word in sentence:
+      if word in model_reader.word2index:
+        sentence_v.append(model_reader.word2index[word])
+      else:
+        sentence_v.append(model_reader.word2index['<UNK>'])
+    x = ([sentence_v], [opinionPosition], [aspect1hot * score])
+    context_v = model_reader.model.get_context_vector(x)
+    similarity = cosine_similarity(context_v, w_candidates)
+    ranked_candidates = np.array(candidates).take((-similarity).argsort())
+    predictedOpinion = index2word[ranked_candidates[0][0]]
+    sentence[aspectPosition] = '<{}>'.format(sentence[aspectPosition])
+    sentence[opinionPosition] = '[{}]'.format(predictedOpinion)
+    generatedSentences.append(' '.join(sentence))
+
+  return generatedSentences
 
 def main(args):
   if not os.path.exists(args.out):
@@ -92,29 +133,36 @@ def main(args):
   train.drop_duplicates('instance', inplace=True)
   test = pd.read_csv(os.path.join(args.indir, TEST_FILENAME))
 
-  target = pd.read_csv(args.data)
-
+  target = pd.read_csv(args.best_result_path)
+  target['reviewID'] = target['user'].map(str) + '-' + target['item'].map(str)
+  comprehensive = pd.read_csv(args.comprehensive_result_path)
+  comprehensive['reviewID'] = comprehensive['user'].map(str) + '-' + comprehensive['item'].map(str)
+  comprehensive = comprehensive.set_index(['reviewID'])
+  target['comprehensive_template'] = target['reviewID'].map(comprehensive['selected'])
+  target['comprehensive_aspects'] = target['reviewID'].map(comprehensive['aspects'])
+  target['comprehensive_pos_aspects'] = target['reviewID'].map(comprehensive['pos_aspects'])
+  target['comprehensive_pos_opinions'] = target['reviewID'].map(comprehensive['pos_opinions'])
   model_reader = ModelReader(args.model, -1)
   assert model_reader.params['model_type'] in ['asc2v']
   candidates = [model_reader.word2index[w] for w in model_reader.opinion2index.keys() if w in model_reader.word2index and w != '<UNK>']
   w_candidates = model_reader.w[candidates]
   index2word = {v:k for k,v in model_reader.word2index.items()}
-  n_aspect = max(model_reader.aspect2index.values()) + 1
   efm = EFMEvaluator(args.indir, args.efm_dir)
   mter = MTEREvaluator(args.indir, args.mter_dir)
   mterIndex2Aspect = {v:k for k,v in mter.aspect2index.items()}
-
   with open(os.path.join(args.out, EXPLANATION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=EXPLANATION_OUTPUT_HEADER)
     writer.writeheader()
-    for user, item, gtSentences, gtAspects, selectedSentences, selectedAspects, aspectPositions, opinionPositions in tqdm(zip(target['user'], target['item'], target['gt sentences'], target['gt aspects'], target['selected'], target['aspects'], target['pos_aspects'].map(str), target['pos_opinions'].map(str))):
+    for user, item, gtSentences, gtAspects, selectedSentences, selectedAspects, aspectPositions, opinionPositions, comprehensiveTemplate, comprehensiveAspects, comprehensiveAspectPositions, comprehensiveOpinionPositions \
+      in tqdm(zip(target['user'], target['item'], target['gt sentences'], target['gt aspects'], target['selected'], target['aspects'], target['pos_aspects'].map(str), target['pos_opinions'].map(str), target['comprehensive_template'].map(str), target['comprehensive_aspects'].map(str), target['comprehensive_pos_aspects'].map(str), target['comprehensive_pos_opinions'].map(str))):
       try:
         gtAspects = gtAspects.split(',')
+        selectedAspects = selectedAspects.split(',')
+        comprehensiveAspects = comprehensiveAspects.split(',')
         efmExplanationSentences = []
         mterExplanationSentences = []
         availableAspects = train[(train['asin'] == item)]['aspect'].tolist()
-        aspectDemands = getDemands(user, item, availableAspects, gtAspects)
-        aspect2demand = {a.type: a.demand for a in aspectDemands}
+        aspect2demand = Counter(selectedAspects)
         itemOpinions = list(set(train[train['asin'] == item]['opinion'].tolist()))
         mterAspects = []
         for aspect, count in aspect2demand.items():
@@ -140,39 +188,18 @@ def main(args):
         mterExplanation = ' . '.join(mterExplanationSentences)
 
         template = selectedSentences
-        sentences = [sentence.strip() for sentence in selectedSentences.split('.')]
-        opinionPositions = [int(float(position)) for position in re.sub("[\[\]]","", opinionPositions).split(',')]
-        aspectPositions = [int(float(position)) for position in re.sub("[\[\]]","", aspectPositions).split(',')]
-
-        generatedSentences = []
-        for sentence, aspectPosition, opinionPosition in zip(sentences, aspectPositions, opinionPositions):
-          sentence = sentence.split()
-          aspect = sentence[aspectPosition]
-          aspectIndex = model_reader.aspect2index[aspect] if aspect in model_reader.aspect2index else model_reader.aspect2index['<UNK>']
-          aspect1hot = to_one_hot(aspectIndex, n_aspect)
-          key = (item, aspect)
-          score = efm.getItemAspectScore(key)
-          sentence_v = []
-          for word in sentence:
-            if word in model_reader.word2index:
-              sentence_v.append(model_reader.word2index[word])
-            else:
-              sentence_v.append(model_reader.word2index['<UNK>'])
-          x = ([sentence_v], [opinionPosition], [aspect1hot * score])
-          context_v = model_reader.model.get_context_vector(x)
-          similarity = cosine_similarity(context_v, w_candidates)
-          ranked_candidates = np.array(candidates).take((-similarity).argsort())
-          predictedOpinion = index2word[ranked_candidates[0][0]]
-          sentence[aspectPosition] = '<{}>'.format(sentence[aspectPosition])
-          sentence[opinionPosition] = '[{}]'.format(predictedOpinion)
-          generatedSentences.append(' '.join(sentence))
-        explanationAspects = selectedAspects.split(',')
-        explanation = ' . '.join(generatedSentences)
+        explanationSentences = textCompletion(user, item, selectedSentences, aspectPositions, opinionPositions, model_reader, efm, candidates, w_candidates, index2word)
+        explanation = ' . '.join(explanationSentences)
+        comprehensiveExplanationSentences = textCompletion(user, item, comprehensiveTemplate, comprehensiveAspectPositions, comprehensiveOpinionPositions, model_reader, efm, candidates, w_candidates, index2word)
+        comprehensiveExplanation = ' . '.join(comprehensiveExplanationSentences)
+        explanationAspects = selectedAspects
 
         aspectCoverage = len(lcs(sorted(gtAspects), sorted(explanationAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+        comprehensiveAspectCoverage = len(lcs(sorted(gtAspects), sorted(comprehensiveAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
         efmAspectCoverage = len(lcs(sorted(gtAspects), sorted(efmAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
         mterAspectCoverage = len(lcs(sorted(gtAspects), sorted(mterAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
         bleu_score = compute_bleu([[gtSentences.split()]], [re.sub("[\[\]\<\>\/]", " ", explanation).split()], max_order=MAX_ORDER_BLEU)
+        comprehensiveBleuScore = compute_bleu([[gtSentences.split()]], [re.sub("[\[\]\<\>\/]", " ", comprehensiveExplanation).split()], max_order=MAX_ORDER_BLEU)
         efmBleuScore = compute_bleu([[gtSentences.split()]], [re.sub("[\[\]\<\>\/]", " ", efmExplanation).split()], max_order=MAX_ORDER_BLEU)
         mterBleuScore = compute_bleu([[gtSentences.split()]], [re.sub("[\[\]\<\>\/]", " ", mterExplanation).split()], max_order=MAX_ORDER_BLEU)
         explanationSentences = [s for s in re.sub("[\[\]\<\>\/]", " ", explanation).split('.') if len(s) > 0]
@@ -181,11 +208,13 @@ def main(args):
         gtCoherenceJaccard = pairs_coherence(gtSentences.split('.'), sim_type='jaccard')
         templateCoherenceJaccard = pairs_coherence(template.split('.'), sim_type='jaccard')
         explanationCoherenceJaccard = pairs_coherence(explanationSentences, sim_type='jaccard')
+        comprehensiveExplanationCoherenceJaccard = pairs_coherence(comprehensiveExplanationSentences, sim_type='jaccard')
         efmExplanationCoherenceJaccard = pairs_coherence(efmExplanationSentences, sim_type='jaccard')
         mterExplanationCoherenceJaccard = pairs_coherence(mterExplanationSentences, sim_type='jaccard')
         gtCoherenceCosine = pairs_coherence(gtSentences.split('.'), sim_type='cosine')
         templateCoherenceCosine = pairs_coherence(template.split('.'), sim_type='cosine')
         explanationCoherenceCosine = pairs_coherence(explanationSentences, sim_type='cosine')
+        comprehensiveExplanationCoherenceCosine = pairs_coherence(comprehensiveExplanationSentences, sim_type='cosine')
         efmExplanationCoherenceCosine = pairs_coherence(efmExplanationSentences, sim_type='cosine')
         mterExplanationCoherenceCosine = pairs_coherence(mterExplanationSentences, sim_type='cosine')
         result = {
@@ -210,6 +239,15 @@ def main(args):
           'n-gram precisions': array2string(bleu_score[1]),
           'bleu_full': bleu_score,
           'rouge_l/f_score': rouge(gtSentences, re.sub("[\[\]\<\>\/]", " ", explanation))['rouge_l/f_score'],
+          'comprehensive_coherence cosine': comprehensiveExplanationCoherenceCosine,
+          'comprehensive_coherence jaccard': comprehensiveExplanationCoherenceJaccard,
+          'comprehensive_aspects': array2string(comprehensiveAspects),
+          'comprehensive_aspect coverage': comprehensiveAspectCoverage,
+          'comprehensive_bleu': comprehensiveBleuScore[0],
+          'comprehensive_geo_mean': comprehensiveBleuScore[2],
+          'comprehensive_n-gram precisions': comprehensiveBleuScore[1],
+          'comprehensive_bleu_full': comprehensiveBleuScore,
+          'comprehensive_rouge_l/f_score': rouge(gtSentences, re.sub("[\[\]\<\>\/]", " ", comprehensiveExplanation))['rouge_l/f_score'],
           'efm_coherence cosine': efmExplanationCoherenceCosine,
           'efm_coherence jaccard': efmExplanationCoherenceJaccard,
           'efm_aspects': array2string(efmAspects),
@@ -232,6 +270,7 @@ def main(args):
           'max_aspect_demand_count': max(aspect2demand.values()),
           'gt_sentence_count': len(gtSentences.split('.')),
           'sentence_count': len(explanationSentences),
+          'comprehensive_sentence_count': len(comprehensiveExplanationSentences),
           'efm_sentence_count': len(efmExplanationSentences),
           'mter_sentence_count': len(mterExplanationSentences)
         }
