@@ -7,6 +7,7 @@ class Toks():
 
 NEGATIVE_SAMPLING_NUM = 10
 IN_TO_OUT_UNITS_RATIO = 2
+MAX_ORDER_BLEU = 2
 LOG_FILENAME = 'log'
 TRAIN_FILENAME = 'train.csv'
 VALIDATION_FILENAME = 'validation.csv'
@@ -46,6 +47,8 @@ RANKING_FILENAME = 'rankings.json'
 FULL_TEST_RESULTS_FILENAME = 'full.json'
 RESULT_FILENAME = 'results.csv'
 EXPLANATION_OUTPUT_FILENAME = 'explanations.csv'
+EXPLANATION_EVAL_FILENAME = 'explanations_eval.csv'
+EXPLANATION_SUMMARY_FILENAME = 'explanations_summary.csv'
 SENTENCE_SELECTION_OUTPUT_FILENAME = 'sentence_selection_result.csv'
 SENTENCE_SELECTION_EVAL_FILENAME = 'sentence_selection_eval.csv'
 SENTENCE_SELECTION_SUMMARY_FILENAME = 'sentence_selection_summary.csv'

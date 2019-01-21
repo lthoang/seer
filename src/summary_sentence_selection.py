@@ -60,6 +60,8 @@ def main(args):
 
   headers = [
     'id',
+    'n_ids',
+    'n_valid_ids',
     'n_review',
     'n_sentences',
     'gt coherence',
@@ -68,20 +70,15 @@ def main(args):
     'bleu',
     'geo_mean',
     'rouge_1/f_score',
-    # 'rouge_1/r_score',
-    # 'rouge_1/p_score',
     'rouge_2/f_score',
-    # 'rouge_2/r_score',
-    # 'rouge_2/p_score',
     'rouge_l/f_score',
-    # 'rouge_l/r_score',
-    # 'rouge_l/p_score'
   ]
   summary = pd.DataFrame(columns=headers)
-
-  print('# original ids:', len(full))
-  full = full[full['reviewID'].isin(list(reviewIds))]
-  print('# avail ids:', len(full))
+  nIds = len(full)
+  print('# avail ids:', nIds)
+  full = full[full['reviewID'].isin(list(coherenceReviewIds))]
+  nValidIds = len(full)
+  print('# valid coherence ids:', nValidIds)
   for idx, df in zip(ids, dfs):
     df = df.set_index(['reviewID'])
     col_selected = '{}_selected'.format(idx)
@@ -96,14 +93,8 @@ def main(args):
     col_ngramprecisions = '{}_n-gram precisions'.format(idx)
     col_bleu_full = '{}_bleu_full'.format(idx)
     col_rouge1f = '{}_rouge_1/f_score'.format(idx)
-    # col_rouge1r = '{}_rouge_1/r_score'.format(idx)
-    # col_rouge1p = '{}_rouge_1/p_score'.format(idx)
     col_rouge2f = '{}_rouge_2/f_score'.format(idx)
-    # col_rouge2r = '{}_rouge_2/r_score'.format(idx)
-    # col_rouge2p = '{}_rouge_2/p_score'.format(idx)
     col_rougelf = '{}_rouge_l/f_score'.format(idx)
-    # col_rougelr = '{}_rouge_l/r_score'.format(idx)
-    # col_rougelp = '{}_rouge_l/p_score'.format(idx)
 
     full[col_selected] = full['reviewID'].map(df['selected'])
     full[col_aspects] = full['reviewID'].map(df['aspects'])
@@ -117,32 +108,22 @@ def main(args):
     full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
     full[col_bleu_full] = full['reviewID'].map(df['bleu_full'])
     full[col_rouge1f] = full['reviewID'].map(df['rouge_1/f_score'])
-    # full[col_rouge1r] = full['reviewID'].map(df['rouge_1/r_score'])
-    # full[col_rouge1p] = full['reviewID'].map(df['rouge_1/p_score'])
     full[col_rouge2f] = full['reviewID'].map(df['rouge_2/f_score'])
-    # full[col_rouge2r] = full['reviewID'].map(df['rouge_2/r_score'])
-    # full[col_rouge2p] = full['reviewID'].map(df['rouge_2/p_score'])
     full[col_rougelf] = full['reviewID'].map(df['rouge_l/f_score'])
-    # full[col_rougelr] = full['reviewID'].map(df['rouge_l/r_score'])
-    # full[col_rougelp] = full['reviewID'].map(df['rouge_l/p_score'])
     s = [
       idx,
+      nIds,
+      nValidIds,
       np.mean(full[col_n_review]),
       np.mean(full[col_n_sentences]),
-      np.mean(full[full['reviewID'].isin(list(coherenceReviewIds))][col_gt_coherence]),
-      np.mean(full[full['reviewID'].isin(list(coherenceReviewIds))][col_coherence]),
+      np.mean(full[col_gt_coherence]),
+      np.mean(full[col_coherence]),
       np.mean(full[col_aspect_coverage]),
       np.mean(full[col_bleu]),
       np.mean(full[col_geo_mean]),
       np.mean(full[col_rouge1f]),
-      # np.mean(full[col_rouge1r]),
-      # np.mean(full[col_rouge1p]),
       np.mean(full[col_rouge2f]),
-      # np.mean(full[col_rouge2r]),
-      # np.mean(full[col_rouge2p]),
       np.mean(full[col_rougelf]),
-      # np.mean(full[col_rougelr]),
-      # np.mean(full[col_rougelp])
     ]
     summary = summary.append(pd.DataFrame([s], columns=headers))
 

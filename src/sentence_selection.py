@@ -9,7 +9,7 @@ from random_seed import set_random_seed
 from uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
-from itertools import chain
+from itertools import chain, combinations
 from tqdm import tqdm
 from summa import summarizer
 import os
@@ -22,7 +22,6 @@ import pandas as pd
 import numpy as np
 import multiprocessing as mp
 
-MAX_ORDER_BLEU = 2
 SENTENCE_SELECTION_OUTPUT_HEADER = [
   'user',
   'item',
@@ -101,12 +100,37 @@ def randomSelectSentences(companies, facilities, aspect2demand):
 
   return selectedFacilities, selectedCompanies
 
-def greedySelectSentences(companies, facilities, aspect2demand):
+def greedySelectSentences(companies, facilities, customers, costs, aspect2demand, alpha=0.5):
   demands = aspect2demand.copy()
   selectedFacilities = []
-  selectedCompanies = []
+  selectedCompanies = set()
+  n_company = len(companies)
+  n_facility = len(facilities)
+  n_customer = len(customers)
+  n_type = len(aspect2demand)
+  company2index = {companies[i].name: i for i in range(n_company)}
+  companyCosts = [companies[i].cost for i in range(n_company)]
+  facility2index = {facilities[i].name: i for i in range(n_facility)}
+  unSelectFacilities = set(range(n_facility))
+  uncoverCustomers = set(range(n_customer))
 
-  # TODO: greedy sentence selection
+  companyFacilities = np.zeros((n_company, n_facility))
+  for i in range(n_facility):
+    companyFacilities[company2index[facilities[i].company], i] = 1
+  facilityCustomers = np.zeros((n_facility, n_customer))
+  for i in range(n_facility):
+    for j in range(n_customer):
+      if facilities[i].type == customers[j].type:
+        facilityCustomers[i,j] = 1
+  total_demand = sum(aspect2demand.values())
+  while total_demand > len(selectedFacilities):
+    # for company, typeFacilities in companyFacilities.items():
+    enumerateSets = {}
+    for i in unSelectFacilities:
+      # enumerate company,facility,customer costs, select min cost
+      pass
+    # select min cost
+
 
   return None, selectedFacilities, selectedCompanies
 
@@ -322,7 +346,7 @@ def main(args):
               objectiveGap = solution.get_objective_gaps()[0]
             solveTime = solution.get_solve_time()
           if 'greedy' == args.strategy:
-            solution, selectedFacilities, selectedCompanies = greedySelectSentences(companies, facilities, aspect2demand)
+            solution, selectedFacilities, selectedCompanies = greedySelectSentences(companies, facilities, customers, costs, aspect2demand)
           elif 'random' in args.strategy:
             selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
             now = time.time()
