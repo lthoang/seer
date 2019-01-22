@@ -159,7 +159,7 @@ def test(batch, model_reader, candidates, targets, top_k, gpu):
     similarity = cosine_similarity(context_v, w)
     ranked_candidates = np.array(candidates).take((-similarity).argsort())
     for target, ranked in zip(ground_truth, ranked_candidates):
-      rankings.append(min([ranked.tolist().index(k) + 1 for k in target] + [10000]))
+      rankings.append(min([ranked.tolist().index(k) + 1 for k in target if k in ranked] + [max(ranked) + 10000]))
   else:
     # TODO: implement for other strategy
     pass
