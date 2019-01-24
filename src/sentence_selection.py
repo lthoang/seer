@@ -9,7 +9,7 @@ from random_seed import set_random_seed
 from uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
-from itertools import chain, combinations
+from itertools import chain, combinations, permutations
 from tqdm import tqdm
 from summa import summarizer
 import os
@@ -72,7 +72,7 @@ def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['greedy', 'mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['greedy', 'greedy-local', 'mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -100,42 +100,126 @@ def randomSelectSentences(companies, facilities, aspect2demand):
 
   return selectedFacilities, selectedCompanies
 
-def greedySelectSentences(companies, facilities, customers, costs, aspect2demand, alpha=0.5):
+def computeCostForSet(sample, customerFacilities, companyCosts, costs):
+  '''
+  sample is a tuple of selected companies, facilities, and uncovered customers: ({x1},{y1,y2,y3},{z1,z3,z4,z2})
+  '''
+  cost = 0
+  for i in sample[0]:
+    cost += companyCosts[i]
+  for k in sample[2]:
+    sameTypeFacilities = customerFacilities[k].intersection(sample[1])
+    cost += min([costs[j,k] for j in sameTypeFacilities])
+  return cost
+
+def greedySelectSentences(companies, facilities, customers, costs, aspect2demand, strategy='greedy', alpha=0.5):
+  assert alpha >= 0 and alpha <= 1 # ensure trace-off factor is between 0 and 1
   demands = aspect2demand.copy()
-  selectedFacilities = []
+  selectedFacilities = set()
   selectedCompanies = set()
   n_company = len(companies)
   n_facility = len(facilities)
   n_customer = len(customers)
   n_type = len(aspect2demand)
   company2index = {companies[i].name: i for i in range(n_company)}
-  companyCosts = [companies[i].cost for i in range(n_company)]
   facility2index = {facilities[i].name: i for i in range(n_facility)}
-  unSelectFacilities = set(range(n_facility))
-  uncoverCustomers = set(range(n_customer))
+  aspect2index = {a: i for i, a in enumerate(aspect2demand)}
+  uncoveredCustomers = set(range(n_customer))
 
-  companyFacilities = np.zeros((n_company, n_facility))
+  companyCosts = [alpha * companies[i].cost for i in range(n_company)]
+  costs = (1 - alpha) * costs
+
+  companyFacilities = {}
   for i in range(n_facility):
-    companyFacilities[company2index[facilities[i].company], i] = 1
-  facilityCustomers = np.zeros((n_facility, n_customer))
+    if company2index[facilities[i].company] not in companyFacilities:
+      companyFacilities[company2index[facilities[i].company]] = set()
+    companyFacilities[company2index[facilities[i].company]].add(i)
+  customerFacilities = {}
+  for i in range(n_customer):
+    customerFacilities[i] = set()
+    for j in range(n_facility):
+      if customers[i].type == facilities[j].type:
+        customerFacilities[i].add(j)
+  facility2type = {}
+  typeFacilities = {}
   for i in range(n_facility):
-    for j in range(n_customer):
-      if facilities[i].type == customers[j].type:
-        facilityCustomers[i,j] = 1
-  total_demand = sum(aspect2demand.values())
-  while total_demand > len(selectedFacilities):
-    # for company, typeFacilities in companyFacilities.items():
-    enumerateSets = {}
-    for i in unSelectFacilities:
-      # enumerate company,facility,customer costs, select min cost
-      pass
-    # select min cost
+    facility2type[i] = aspect2index[facilities[i].type]
+    if aspect2index[facilities[i].type] not in typeFacilities:
+      typeFacilities[aspect2index[facilities[i].type]] = set()
+    typeFacilities[aspect2index[facilities[i].type]].add(i)
 
+  solution = {}
+  while len(uncoveredCustomers) > 0:
+    selectedSet = None
+    minAvgCost = 10e8
+    for i in range(n_company):
+      if i in selectedCompanies:
+        continue
+      choices = [[]]
+      fixedCustomers = set()
+      enumerateCustomers = set()
+      for a, d in demands.items():
+        if d == 0:
+          continue
+        availableFacilities = companyFacilities[i].intersection(typeFacilities[aspect2index[a]])
+        availableCustomers = typeFacilities[aspect2index[a]].intersection(uncoveredCustomers)
+        if len(availableCustomers) == 0 or len(availableFacilities) == 0:
+          continue
+        if d <= len(availableFacilities):
+          availableChoices = [list(combination) for combination in combinations(availableFacilities, d)]
+          fixedCustomers |= availableCustomers
+        else:
+          availableChoices = [list(combination) for combination in combinations(availableFacilities, len(availableFacilities))]
+        enumerateCustomers |= availableCustomers
+        if len(availableChoices) > len(choices):
+          choices = [list(chain(*list(x))) for x in sum([list(zip(choice, choices)) for choice in permutations(availableChoices, len(choices))], [])]
+        else:
+          choices = [list(chain(*list(x))) for x in sum([list(zip(choice, availableChoices)) for choice in permutations(choices, len(availableChoices))], [])]
+      enumerateCustomers = list(fixedCustomers ^ enumerateCustomers & enumerateCustomers)
+      for choice in choices:
+        if len(choice) == 0:
+          continue
+        avgCosts = []
+        for j in enumerateCustomers:
+          coveredCustomers = fixedCustomers | {j}
+          cost = computeCostForSet(({i}, set(choice), coveredCustomers), customerFacilities, companyCosts, costs)
+          avgCost = cost / len(coveredCustomers)
+          avgCosts.append(avgCost)
+        coveredCustomers = fixedCustomers
+        if len(coveredCustomers) > 0:
+          coveredSet = ({i}, set(choice), coveredCustomers)
+          cost = computeCostForSet(coveredSet, customerFacilities, companyCosts, costs)
+          avgCost = cost / len(coveredCustomers)
+          if avgCost < minAvgCost:
+            minAvgCost = avgCost
+            selectedSet = coveredSet
+        for j in np.argsort(avgCosts):
+          coveredCustomers |= {enumerateCustomers[j]}
+          coveredSet = ({i}, set(choice), coveredCustomers)
+          cost = computeCostForSet(coveredSet, customerFacilities, companyCosts, costs)
+          avgCost = cost / len(coveredCustomers)
+          if avgCost < minAvgCost:
+            minAvgCost = avgCost
+            selectedSet = coveredSet
+    selectedCompanies |= selectedSet[0]
+    selectedFacilities |= selectedSet[1]
+    uncoveredCustomers = selectedSet[2] ^ uncoveredCustomers & uncoveredCustomers
+    selectedDemands = Counter([facilities[f].type for f in selectedFacilities])
+    demands = {k: int(v - selectedDemands[k]) for k,v in aspect2demand.items()}
 
-  return None, selectedFacilities, selectedCompanies
+  if 'local' in strategy:
+    # TODO: local search selecting sentences for fulfill aspect demands
+    pass
+
+  totalCost = computeCostForSet((selectedCompanies, selectedFacilities, set(range(n_customer))), customerFacilities, companyCosts, costs)
+  solution['totalCost'] = totalCost
+  return solution, list(selectedFacilities), list(selectedCompanies)
 
 
 def getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities):
+  '''
+  Companies are reviews contain sentences
+  '''
   companies = []
   userAspectVector = aspectVectorByUser[user].reshape(1, -1)
   reviews = set()
@@ -160,6 +244,9 @@ def getDemands(user, item, availableAspects, gtAspects):
   return demands
 
 def getCosts(facilities):
+  '''
+  Number of customers = number of facilities (because facilities and customers are sentences)
+  '''
   corpus = [facility.content for facility in facilities]
   vectorizer = TfidfVectorizer()
   X = vectorizer.fit_transform(corpus)
@@ -345,8 +432,11 @@ def main(args):
             if solution.get_objective_gaps() is not None:
               objectiveGap = solution.get_objective_gaps()[0]
             solveTime = solution.get_solve_time()
-          if 'greedy' == args.strategy:
-            solution, selectedFacilities, selectedCompanies = greedySelectSentences(companies, facilities, customers, costs, aspect2demand)
+          if 'greedy' in args.strategy:
+            solution, selectedFacilities, selectedCompanies = greedySelectSentences(companies, facilities, customers, costs, aspect2demand, args.strategy, args.alpha)
+            objectiveValue = solution['totalCost']
+            now = time.time()
+            solveTime = now - curTime
           elif 'random' in args.strategy:
             selectedFacilities, selectedCompanies = randomSelectSentences(companies, facilities, aspect2demand)
             now = time.time()
