@@ -125,6 +125,8 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
   facility2index = {facilities[i].name: i for i in range(n_facility)}
   aspect2index = {a: i for i, a in enumerate(aspect2demand)}
   uncoveredCustomers = set(range(n_customer))
+  allCustomers = set(range(n_customer))
+  allFacilities = set(range(n_facility))
 
   companyCosts = [alpha * companies[i].cost for i in range(n_company)]
   costs = (1 - alpha) * costs
@@ -207,11 +209,25 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
     selectedDemands = Counter([facilities[f].type for f in selectedFacilities])
     demands = {k: int(v - selectedDemands[k]) for k,v in aspect2demand.items()}
 
-  if 'local' in strategy:
-    # TODO: local search selecting sentences for fulfill aspect demands
-    pass
+  if 'local' in strategy and sum(demands.values()) > 0:
+    while sum(demands.values()) > 0:
+      for a, d in demands.items():
+        for i in range(d):
+          availableFacilities = ((allFacilities ^ selectedFacilities) & allFacilities).intersection(typeFacilities[aspect2index[a]])
+          minCost = 10e8
+          minSet = None
+          for facility in availableFacilities:
+            selectedSet = (selectedCompanies | {company2index[facilities[facility].company]}, selectedFacilities | {facility}, allCustomers)
+            cost = computeCostForSet(selectedSet, customerFacilities, companyCosts, costs)
+            if cost < minCost:
+              minCost = cost
+              minSet = selectedSet
+          selectedCompanies = minSet[0]
+          selectedFacilities = minSet[1]
+      selectedDemands = Counter([facilities[f].type for f in selectedFacilities])
+      demands = {k: int(v - selectedDemands[k]) for k,v in aspect2demand.items()}
 
-  totalCost = computeCostForSet((selectedCompanies, selectedFacilities, set(range(n_customer))), customerFacilities, companyCosts, costs)
+  totalCost = computeCostForSet((selectedCompanies, selectedFacilities, allCustomers), customerFacilities, companyCosts, costs)
   solution['totalCost'] = totalCost
   return solution, list(selectedFacilities), list(selectedCompanies)
 
