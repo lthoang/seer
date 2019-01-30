@@ -154,11 +154,15 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
     for i in range(n_company):
       if i in selectedCompanies:
         continue
-      choices = [[]]
-      fixedCustomers = np.array([]).astype(int)
-      enumerateCustomers = np.array([]).astype(int)
+      # choices = [[]]
+      # enumerateCustomers = np.array([]).astype(int)
       facilitiesByCompany = getFacilitiesByCompany(i)
+      bestFacilities = []
+      bestCustomersCoverage = []
+      totalCoverage = 0
+      totalCost = 0
       for j in range(n_type):
+        fixedCustomers = np.array([]).astype(int)
         availableFacilities = np.intersect1d(facilitiesByCompany, getFacilitiesByType(j)).tolist()
         availableCustomers = np.intersect1d(getCustomersByType(j), uncoveredCustomers).tolist()
 
@@ -166,55 +170,61 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
           continue
 
         if d[j] <= len(availableFacilities):
-          fixedCustomers = np.union1d(fixedCustomers, availableCustomers)
+          fixedCustomers = availableCustomers
           r = d[j]
         else:
           r = len(availableFacilities)
-        availableChoices = genCombinations(availableFacilities, r)
-        enumerateCustomers = np.union1d(enumerateCustomers, availableCustomers)
 
-        if len(availableChoices) > len(choices):
-          choices = genPermutations(availableChoices, choices)
-        else:
-          choices = genPermutations(choices, availableChoices)
+        enumerateCustomers = np.setdiff1d(availableCustomers, fixedCustomers)
+        minAvgServingCost = 10e8
+        bestChoice = None
+        for choice in genCombinations(availableFacilities, r):
+          if len(choice) == 0:
+            continue
+          coveredCustomers = fixedCustomers
+          costForFixedCustomers = sum([min(costs.take(choice, axis=0).take([k], axis=1)) for k in coveredCustomers])
+          nCustomerCoverage = len(coveredCustomers)
+          if nCustomerCoverage > 0:
+            avgCost = costForFixedCustomers / nCustomerCoverage
+            if avgCost < minAvgServingCost:
+              minAvgServingCost = avgCost
+              bestChoice = (choice, coveredCustomers, costForFixedCustomers)
 
-      enumerateCustomers = np.setdiff1d(enumerateCustomers, fixedCustomers)
+          avgCosts = []
+          for k in enumerateCustomers:
+            avgCost = (costForFixedCustomers + min(costs.take(choice, axis=0).take([k], axis=1))) / (nCustomerCoverage + 1)
+            avgCosts.append(avgCost)
 
-      for choice in choices:
-        if len(choice) == 0:
-          continue
+          currentServingCost = costForFixedCustomers
+          for k in np.argsort(avgCosts):
+            nextCustomer = enumerateCustomers[k]
+            coveredCustomers = np.union1d(coveredCustomers, [nextCustomer])
+            currentServingCost += min(costs.take(choice, axis=0).take([nextCustomer], axis=1))
+            nCustomerCoverage += 1
+            avgCost = currentServingCost / nCustomerCoverage
+            if avgCost < minAvgServingCost:
+              minAvgServingCost = avgCost
+              bestChoice = (choice, coveredCustomers, currentServingCost)
 
-        coveredCustomers = fixedCustomers
-        costForFixedCustomers = 0
-        nCustomerCoverage = len(coveredCustomers)
-        costForFixedCustomers = companyCosts[i] + sum([min(costs.take(np.intersect1d(getSameTypeFacilities(k), choice), axis=0).take([k], axis=1)) for k in coveredCustomers])
-        if nCustomerCoverage > 0:
-          avgCost = costForFixedCustomers / len(coveredCustomers)
-          if avgCost < minAvgCost:
-            minAvgCost = avgCost
-            selectedSet = ([i], choice, coveredCustomers)
+        bestFacilities += bestChoice[0]
+        totalCoverage += len(bestChoice[1])
+        bestCustomersCoverage += bestChoice[1]
+        totalCost += bestChoice[2]
 
-        avgCosts = []
-        for k in enumerateCustomers:
-          avgCost = (costForFixedCustomers + min(costs.take(np.intersect1d(getSameTypeFacilities(k), choice), axis=0).take([k], axis=1))) / (nCustomerCoverage + 1)
-          avgCosts.append(avgCost)
-
-        currentServingCustomersCost = costForFixedCustomers
-        for k in np.argsort(avgCosts):
-          nextCustomer = enumerateCustomers[k]
-          coveredCustomers = np.union1d(coveredCustomers, [nextCustomer])
-          currentServingCustomersCost = currentServingCustomersCost + min(costs.take(np.intersect1d(getSameTypeFacilities(nextCustomer), choice), axis=0).take([nextCustomer], axis=1))
-          nCustomerCoverage += 1
-          avgCost = currentServingCustomersCost / nCustomerCoverage
-          if avgCost < minAvgCost:
-            minAvgCost = avgCost
-            selectedSet = (i, choice, coveredCustomers)
+      totalCost += companyCosts[i]
+      avgCost =  totalCost / totalCoverage
+      if avgCost < minAvgCost:
+        minAvgCost = avgCost
+        selectedSet = (i, bestFacilities, bestCustomersCoverage, totalCost)
 
     selectedCompanies.append(selectedSet[0])
     selectedFacilities += selectedSet[1]
     uncoveredCustomers = np.setdiff1d(uncoveredCustomers, selectedSet[2])
     d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
 
+  # if 'local' in strategy and sum(d) > 0:
+
+  #   pass
   totalCost = sum(companyCosts.take(selectedCompanies))+ sum([min(costs.take(np.intersect1d(getSameTypeFacilities(k), selectedFacilities), axis=0).take([k], axis=1)) for k in allCustomers])
   solution = {'totalCost': totalCost[0]}
 
