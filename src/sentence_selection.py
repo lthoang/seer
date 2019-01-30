@@ -118,9 +118,6 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
 
   companyCosts = np.array([alpha * companies[i].cost for i in range(n_company)])
   costs = (1 - alpha) * costs
-  x = np.zeros(n_company).astype(int)
-  y = np.zeros(n_facility).astype(int)
-  z = np.zeros((n_facility, n_customer)).astype(int)
 
   d = np.zeros(n_type).astype(int)
   for aspect, demand in aspect2demand.items():
@@ -142,11 +139,13 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
   getFacilitiesByType = lambda t: np.where(typeFacilities[t]==1)[0]
   getCustomersByType = lambda t: getFacilitiesByType(t)
   getFacilitiesByCompany = lambda t: np.where(companyFacilities[t]==1)[0]
+  getCompanyByFacility = lambda t: np.where(companyFacilities[:,t]==1)[0]
+  getAllFacilitiesServingCosts = lambda avaiFacilities, customer: costs.take(avaiFacilities, axis=0).take([customer], axis=1)
+  getMinServingCost = lambda avaiFacilities, customer: min(getAllFacilitiesServingCosts(avaiFacilities, customer))
 
   genCombinations = lambda lst, r: [list(combination) for combination in combinations(lst, r)]
-  genPermutations = lambda lst1, lst2: [list(chain(*list(choice))) for choice in sum([list(zip(permutation, lst2)) for permutation in permutations(lst1, len(lst2))], [])]
-  getSameTypeFacilities = lambda facility: np.where(facilityCustomers[:,facility]==1)[0]
-
+  getSameTypeFacilities = lambda customer: np.where(facilityCustomers[:, customer]==1)[0]
+  getSameTypeCustomers = lambda facility: getSameTypeFacilities(Facility)
   # greedy set covering approximation
   while len(uncoveredCustomers) > 0:
     selectedSet = None
@@ -162,9 +161,11 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
       totalCoverage = 0
       totalCost = 0
       for j in range(n_type):
-        fixedCustomers = np.array([]).astype(int)
-        availableFacilities = np.intersect1d(facilitiesByCompany, getFacilitiesByType(j)).tolist()
-        availableCustomers = np.intersect1d(getCustomersByType(j), uncoveredCustomers).tolist()
+        if d[j] == 0:
+          continue
+        fixedCustomers = []
+        availableFacilities = np.intersect1d(facilitiesByCompany, np.intersect1d(getFacilitiesByType(j), uncoveredCustomers))
+        availableCustomers = np.intersect1d(getCustomersByType(j), uncoveredCustomers)
 
         if len(availableCustomers) == 0 or len(availableFacilities) == 0:
           continue
@@ -182,34 +183,34 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
           if len(choice) == 0:
             continue
           coveredCustomers = fixedCustomers
-          costForFixedCustomers = sum([min(costs.take(choice, axis=0).take([k], axis=1)) for k in coveredCustomers])
+          costForFixedCustomers = sum([getMinServingCost(choice, k) for k in coveredCustomers])
           nCustomerCoverage = len(coveredCustomers)
           if nCustomerCoverage > 0:
-            avgCost = costForFixedCustomers / nCustomerCoverage
+            avgCost = (companyCosts[i] + costForFixedCustomers) / nCustomerCoverage
             if avgCost < minAvgServingCost:
               minAvgServingCost = avgCost
-              bestChoice = (choice, coveredCustomers, costForFixedCustomers)
+              bestChoice = (choice, coveredCustomers.tolist(), costForFixedCustomers)
 
           avgCosts = []
           for k in enumerateCustomers:
-            avgCost = (costForFixedCustomers + min(costs.take(choice, axis=0).take([k], axis=1))) / (nCustomerCoverage + 1)
+            avgCost = sum((costForFixedCustomers + getMinServingCost(choice, k)) / (nCustomerCoverage + 1))
             avgCosts.append(avgCost)
 
           currentServingCost = costForFixedCustomers
-          for k in np.argsort(avgCosts):
+          for k in np.argsort(avgCosts).tolist():
             nextCustomer = enumerateCustomers[k]
             coveredCustomers = np.union1d(coveredCustomers, [nextCustomer])
             currentServingCost += min(costs.take(choice, axis=0).take([nextCustomer], axis=1))
             nCustomerCoverage += 1
-            avgCost = currentServingCost / nCustomerCoverage
+            avgCost = (companyCosts[i] + currentServingCost) / nCustomerCoverage
             if avgCost < minAvgServingCost:
               minAvgServingCost = avgCost
-              bestChoice = (choice, coveredCustomers, currentServingCost)
+              bestChoice = (choice, coveredCustomers.tolist(), currentServingCost)
 
         bestFacilities += bestChoice[0]
         totalCoverage += len(bestChoice[1])
         bestCustomersCoverage += bestChoice[1]
-        totalCost += bestChoice[2]
+        totalCost += sum(bestChoice[2])
 
       totalCost += companyCosts[i]
       avgCost =  totalCost / totalCoverage
@@ -222,9 +223,36 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
     uncoveredCustomers = np.setdiff1d(uncoveredCustomers, selectedSet[2])
     d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
 
-  # if 'local' in strategy and sum(d) > 0:
+  assert np.where(d>=0)[0].size == d.size
 
-  #   pass
+  if 'local' in strategy and sum(d) > 0:
+    while sum(d) > 0:
+      for i in range(n_type):
+        while d[i] > 0:
+          availableFacilities = np.setdiff1d(getFacilitiesByType(i), selectedFacilities)
+          bestDeltaCost = 10e8
+          promotedCustomer = None
+          promotedOwner = None
+          for facility in availableFacilities:
+            deltaCost = - getMinServingCost(np.intersect1d(getSameTypeFacilities(facility), selectedFacilities), facility)
+            facilityOwner = getCompanyByFacility(facility)
+            deltaCost += companyCosts[facilityOwner] if facilityOwner not in selectedCompanies else 0
+            sameTypeCustomers = getSameTypeCustomers(facility)
+            for customer in sameTypeCustomers:
+              previousMinServingCost = getMinServingCost(np.intersect1d(getSameTypeFacilities(customer), selectedFacilities), customer)
+              currentMinServingCost = getMinServingCost(np.intersect1d(getSameTypeFacilities(customer), selectedFacilities + [facility]), customer)
+              if currentMinServingCost < previousMinServingCost:
+                deltaCost += (previousMinServingCost - currentMinServingCost)
+            if deltaCost < bestDeltaCost:
+              bestDeltaCost = deltaCost
+              promotedCustomer = facility
+              promotedOwner = facilityOwner
+          selectedFacilities.append(promotedCustomer)
+          if promotedOwner not in selectedCompanies:
+            selectedCompanies.append(promotedOwner)
+
+          d[i] -= 1
+
   totalCost = sum(companyCosts.take(selectedCompanies))+ sum([min(costs.take(np.intersect1d(getSameTypeFacilities(k), selectedFacilities), axis=0).take([k], axis=1)) for k in allCustomers])
   solution = {'totalCost': totalCost[0]}
 
