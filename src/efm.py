@@ -16,7 +16,7 @@ def parse_arguments():
   parser.add_argument('-r', '--rating_scale', type=int, default=5, help='Five star rating scale will have N = 5')
   parser.add_argument('-n', '--num_of_iteration', type=int, default=50, help='Number of training iterations')
   parser.add_argument('-f', '--num_of_factor', type=int, default=10, help='Number of factors')
-  parser.add_argument('-e', '--num_of_explicit', type=int, default=5, help='Number of explicit')
+  parser.add_argument('-e', '--num_of_explicit', type=int, default=10, help='Number of explicit')
   parser.add_argument('-lx', '--lambdax', type=float, default=1)
   parser.add_argument('-ly', '--lambday', type=float, default=1)
   parser.add_argument('-lu', '--lambdau', type=float, default=.01)
