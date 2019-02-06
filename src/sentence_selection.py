@@ -73,10 +73,10 @@ DUMMY_ASPECT = '<DUM>'
 def parse_arguments():
   parser = argparse.ArgumentParser()
   parser.add_argument('-i', '--indir', type=str, default='data/', help='Input directory')
-  parser.add_argument('-t', '--target', type=str, default=None, help='Custom target test file')
+  parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip', choices=['greedy', 'greedy-local', 'mip', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip', choices=['greedy', 'greedy-local', 'mip', 'mip-efm', 'mip-mter', 'mip-no-aspect', 'random', 'random-no-aspect', 'textrank', 'review-selection-user-aspect', 'review-selection-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -259,19 +259,19 @@ def greedySelectSentences(companies, facilities, customers, costs, aspect2demand
   return solution, selectedFacilities, selectedCompanies
 
 
-def getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities):
+def getCompanies(user, item, preferenceParser, reviewerOfReview, facilities):
   '''
   Companies are reviews contain sentences
   '''
   companies = []
-  userAspectVector = aspectVectorByUser[user].reshape(1, -1)
+  aspectVector = preferenceParser.getAspectVector((user, item)).reshape(1, -1)
   reviews = set()
   for facility in facilities:
     review = facility.company
     if review not in reviews:
       reviews.add(review)
-      reviewerAspectVector = aspectVectorByUser[reviewerOfReview[review]].reshape(1, -1)
-      score = (1 + cosine_similarity(userAspectVector, reviewerAspectVector).sum()) / 2
+      reviewAspectVector = preferenceParser.getAspectVector((reviewerOfReview[review], item)).reshape(1, -1)
+      score = (1 + cosine_similarity(aspectVector, reviewAspectVector).sum()) / 2
       cost = abs(1 - score)
       companies.append(Company(review, cost, None))
   return companies
@@ -321,10 +321,12 @@ def main(args):
   testPath = args.target if args.target else os.path.join(args.indir, TEST_FILENAME)
   test = pd.read_csv(testPath)
 
-  efm_parser = EFMEvaluator(args.indir, args.efm_dir)
-  aspect2index = efm_parser.aspect2index
-  index2aspect = {v:k for k,v in aspect2index.items()}
-  aspectVectorByUser = efm_parser.getPredictedUserAspectVec()
+  if 'mter' in args.strategy:
+    preferenceParser = MTEREvaluator(args.indir, args.mter_dir)
+  else:
+    preferenceParser = EFMEvaluator(args.indir, args.efm_dir)
+
+  # aspect2index = preferenceParser.aspect2index
 
   train = train.reset_index()
   train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
@@ -366,7 +368,8 @@ def main(args):
         gtAspects = test[(test['reviewerID'] == user) & (test['asin'] == item)]['aspect'].tolist()
         aspect2count = {aspect:count for aspect, count in zip(aspects, aspectCounts)}
         availableAspects = train[(train['asin'] == item)]['aspect'].tolist()
-        userAspectVector = aspectVectorByUser[user]
+        key = (user, item)
+        aspectVector = preferenceParser.getAspectVector(key)
         demands = getDemands(user, item, availableAspects, gtAspects)
         aspect2demand = {facility.type: facility.demand for facility in demands}
         demand = ', '.join(['{}={}'.format(k, v) for k,v in aspect2demand.items()])
@@ -412,8 +415,8 @@ def main(args):
           preprocessTime = curTime - startTime
           if 'user-aspect' in args.strategy:
             otherReviewers = list(set(candidates['reviewerID'].tolist()))
-            userAspectVectors = [aspectVectorByUser[u] for u in otherReviewers]
-            scores = cosine_similarity([userAspectVector], userAspectVectors)[0].tolist()
+            userAspectVectors = [preferenceParser.getAspectVector((u, item)) for u in otherReviewers]
+            scores = cosine_similarity([aspectVector], userAspectVectors)[0].tolist()
             idx = scores.index(max(scores))
             similarReviewer = otherReviewers[idx]
             selected = candidates[(candidates['reviewerID'] == similarReviewer)]
@@ -463,7 +466,7 @@ def main(args):
           candidates = train[(train['asin'] == item) & (train['aspect'].isin(list(aspect2demand.keys())))]
           facilities, customers = getFacilitiesAndCustomers(item, candidates, aspect2demand)
           facilities_bk = facilities.copy()
-          companies = getCompanies(user, aspectVectorByUser, reviewerOfReview, facilities)
+          companies = getCompanies(user, item, preferenceParser, reviewerOfReview, facilities)
           costs = getCosts(facilities)
           if 'no-aspect' in args.strategy:
             total_sentences = sum(aspect2demand.values())
