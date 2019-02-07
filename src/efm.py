@@ -207,8 +207,10 @@ class EFMEvaluator():
       aspectVectorByUser[user] = estimatedX[userId]
     return aspectVectorByUser
 
-  def getAspectVector(self):
-    pass
+  def getAspectVector(self, key):
+    userId = self.user2index[key[0]]
+    itemId = self.item2index[key[1]]
+    return self.getEstimatedX()[userId] * self.getEstimatedY()[itemId]
 
   def getAspectScore(self, key):
     userId = self.user2index[key[0]]
