@@ -157,9 +157,9 @@ class AspectSentiContext2Vec(chainer.Chain):
     aspect_senti_v = Variable(aspect_senti_arr)
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
-        aspect_senti_h = F.tanh(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
+        aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
     else:
-      aspect_senti_h = F.tanh(self.l1(aspect_senti_v))
+      aspect_senti_h = F.relu(self.l1(aspect_senti_v))
 
     self.l2r_1(aspect_senti_h)
     self.r2l_1(aspect_senti_h)
