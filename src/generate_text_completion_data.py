@@ -18,26 +18,14 @@ def parse_args():
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
   return parser.parse_args()
 
-def export_text_completion_data(profile, efm_parser, mter_parser, path):
+def export_text_completion_data(profile, efm, mter, path):
   df = profile
-  df['item-aspect'] = df['asin'].map(str) + '-' + df['aspect'].map(str)
-  df['aspect_score_efm'] = df['item-aspect'].map(get_efm_aspect_scores(efm_parser))
   df['uif'] = df[['reviewerID', 'asin', 'aspect']].apply(tuple, axis=1)
-  df['aspect_score_mter'] = df['uif'].map(mter_parser.getAspectScore)
-  df = df.drop(columns=['item-aspect', 'uif'])
+  df['aspect_score_efm'] = df['uif'].map(efm.getAspectScore)
+  df['aspect_score_mter'] = df['uif'].map(mter.getAspectScore)
+  df = df.drop(columns=['uif'])
   df.to_csv(path, index=False)
   print('Done export data to', path)
-
-def get_efm_aspect_scores(efm_parser):
-  item2index = efm_parser.item2index
-  aspect2index = efm_parser.aspect2index
-  estimated_Y = efm_parser.getEstimatedY()
-  aspect_scores = {}
-  for item, item_id in item2index.items():
-    for aspect, aspect_id in aspect2index.items():
-      item_aspect = '{}-{}'.format(item, aspect)
-      aspect_scores[item_aspect] = estimated_Y[item_id, aspect_id]
-  return aspect_scores
 
 def main(args):
   if not os.path.exists(args.out):
@@ -50,11 +38,11 @@ def main(args):
   test = pd.read_csv(os.path.join(input_dir, SPLITTED_TEST_FILE))
   test = test[test['opinion'].isin(list(train['opinion']))] # keep only opinions appear in training data
 
-  efm_parser = EFMEvaluator(args.indir, args.efm_dir)
-  mter_parser = MTEREvaluator(args.indir, args.mter_dir)
-  mp.Process(target=export_text_completion_data, args=(train, efm_parser, mter_parser, os.path.join(args.out, TRAIN_FILENAME))).start()
-  mp.Process(target=export_text_completion_data, args=(validation, efm_parser, mter_parser, os.path.join(args.out, VALIDATION_FILENAME))).start()
-  mp.Process(target=export_text_completion_data, args=(test, efm_parser, mter_parser, os.path.join(args.out, TEST_FILENAME))).start()
+  efm = EFMEvaluator(args.indir, args.efm_dir)
+  mter = MTEREvaluator(args.indir, args.mter_dir)
+  mp.Process(target=export_text_completion_data, args=(train, efm, mter, os.path.join(args.out, TRAIN_FILENAME))).start()
+  mp.Process(target=export_text_completion_data, args=(validation, efm, mter, os.path.join(args.out, VALIDATION_FILENAME))).start()
+  mp.Process(target=export_text_completion_data, args=(test, efm, mter, os.path.join(args.out, TEST_FILENAME))).start()
 
 if __name__ == '__main__':
   main(parse_args())
