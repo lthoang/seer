@@ -78,7 +78,7 @@ def parse_arguments():
   return parser.parse_args()
 
 class SentenceSelector():
-  def __init__(self, train, preference):
+  def __init__(self, train, preference=None):
     self.train = train
     self.preference = preference
 
@@ -98,6 +98,49 @@ class SentenceSelector():
 
   def select(self, user, item, demand):
     return None
+
+class RandomSentenceSelector(SentenceSelector):
+
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    simplifiedDemandBk = simplifiedDemand.copy()
+    curTime = time.time()
+    selectedSentences = []
+    selectedReviews = []
+    selectedAspects = []
+    opinionPositions = []
+    aspectPositions = []
+    choices = [i for i in range(len(candidates))]
+
+    while len(choices) > 0:
+      totalDemand = sum(simplifiedDemand.values())
+      if totalDemand == len(selectedSentences):
+        break
+      choice = choices.pop(np.random.randint(len(choices)))
+      selected = candidates.iloc[choice]
+      if simplifiedDemand[selected['aspect']] > 0:
+        if selected['reviewID'] not in selectedReviews:
+          selectedReviews.append(selected['reviewID'])
+        selectedSentences.append(selected['sentence'])
+        selectedAspects.append(selected['aspect'])
+        opinionPositions.append(int(selected['opinion_pos']))
+        aspectPositions.append(int(selected['aspect_pos']))
+        simplifiedDemand[selected['aspect']] -= 1
+
+    solveTime = time.time() - curTime
+    return {
+      'selectedSentences': selectedSentences,
+      'selectedReviews': selectedReviews,
+      'selectedAspects': selectedAspects,
+      'opinionPositions': opinionPositions,
+      'aspectPositions': aspectPositions,
+      'solveTime': solveTime,
+      'objectiveValue': None,
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemandBk,
+      'candidates': candidates
+    }
 
 class MIPSentenceSelector(SentenceSelector):
   def __init__(self, train, preference, alpha=0.5):
@@ -153,8 +196,8 @@ class MIPSentenceSelector(SentenceSelector):
       'selectedSentences': [facilities[i].content for i in selectedFacilities],
       'selectedReviews': [companies[i].name for i in selectedCompanies],
       'selectedAspects': selectedAspects,
-      'opinionPositions': [facilities[i].extra[0] for i in selectedFacilities],
-      'aspectPositions': [facilities[i].extra[1] for i in selectedFacilities],
+      'opinionPositions': [int(facilities[i].extra[0]) for i in selectedFacilities],
+      'aspectPositions': [int(facilities[i].extra[1]) for i in selectedFacilities],
       'solveTime': solveTime,
       'objectiveValue': objectiveValue,
       'objectiveBound': objectiveBound,
@@ -199,7 +242,10 @@ def main(args):
   target['gt Sentences'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['sentence'].apply(list))
   target['aspects'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['aspect'].apply(list))
 
-  selector = MIPSentenceSelector(train, preferenceParser, args.alpha)
+  if 'random' in args.strategy:
+    selector = RandomSentenceSelector(train)
+  else:
+    selector = MIPSentenceSelector(train, preferenceParser, args.alpha)
 
   with open(os.path.join(args.out, SENTENCE_SELECTION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=SENTENCE_SELECTION_OUTPUT_HEADER)
@@ -217,7 +263,7 @@ def main(args):
  
         gtSentences = ' . '.join(gtSentences)
         selectedSentences = ' . '.join(result['selectedSentences'])
-        bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
+        bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU, smooth=True)
         
         candidateSentences = result['candidates']
         nSentences = len(candidateSentences)
