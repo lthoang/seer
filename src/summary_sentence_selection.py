@@ -44,7 +44,7 @@ def main(args):
     if os.path.exists(result_path):
       generated = pd.read_csv(result_path)
       generated['reviewID'] = generated['user'].map(str) + '-' + generated['item'].map(str)
-      generated['sentence_count'] = generated['selected'].apply(lambda x: len(x.split('.')))
+      generated['sentence_count'] = generated['selected sentences'].apply(lambda x: len(x.split('.')))
       generated['gt_sentence_count'] = generated['gt sentences'].apply(lambda x: len(x.split('.')))
       dfs.append(generated)
       ids.append(prefix)
@@ -66,9 +66,8 @@ def main(args):
     'n_sentences',
     'gt coherence',
     'coherence',
-    'aspect coverage',
+    'coverage',
     'bleu',
-    'geo_mean',
     'rouge_1/f_score',
     'rouge_2/f_score',
     'rouge_l/f_score',
@@ -81,31 +80,27 @@ def main(args):
   print('# valid coherence ids:', nValidIds)
   for idx, df in zip(ids, dfs):
     df = df.set_index(['reviewID'])
-    col_selected = '{}_selected'.format(idx)
+    col_selected = '{}_selected sentences'.format(idx)
     col_aspects = '{}_aspects'.format(idx)
-    col_aspect_coverage = '{}_aspect coverage'.format(idx)
+    col_coverage = '{}_coverage'.format(idx)
     col_n_review = '{}_n_reviews'.format(idx)
     col_n_sentences = '{}_n_sentences'.format(idx)
-    col_gt_coherence = '{}_gt_coherence'.format(idx)
+    col_gt_coherence = '{}_gt coherence'.format(idx)
     col_coherence = '{}_coherence'.format(idx)
     col_bleu = '{}_bleu'.format(idx)
-    col_geo_mean = '{}_geo_mean'.format(idx)
-    col_ngramprecisions = '{}_n-gram precisions'.format(idx)
     col_bleu_full = '{}_bleu_full'.format(idx)
     col_rouge1f = '{}_rouge_1/f_score'.format(idx)
     col_rouge2f = '{}_rouge_2/f_score'.format(idx)
     col_rougelf = '{}_rouge_l/f_score'.format(idx)
 
-    full[col_selected] = full['reviewID'].map(df['selected'])
+    full[col_selected] = full['reviewID'].map(df['selected sentences'])
     full[col_aspects] = full['reviewID'].map(df['aspects'])
-    full[col_aspect_coverage] = full['reviewID'].map(df['aspect coverage'])
-    full[col_n_review] = full['reviewID'].map(df['selected companies']).apply(lambda x: len(str(x).split(',')))
-    full[col_n_sentences] = full['reviewID'].map(df['selected facilities']).apply(lambda x: len(str(x).split(',')))
+    full[col_coverage] = full['reviewID'].map(df['coverage'])
+    full[col_n_review] = full['reviewID'].map(df['n_selected_reviews'])
+    full[col_n_sentences] = full['reviewID'].map(df['n_selected_sentences'])
     full[col_gt_coherence] = full['reviewID'].map(df['gt coherence cosine'])
     full[col_coherence] = full['reviewID'].map(df['coherence cosine'])
     full[col_bleu] = full['reviewID'].map(df['bleu'])
-    full[col_geo_mean] = full['reviewID'].map(df['geo_mean'])
-    full[col_ngramprecisions] = full['reviewID'].map(df['n-gram precisions'])
     full[col_bleu_full] = full['reviewID'].map(df['bleu_full'])
     full[col_rouge1f] = full['reviewID'].map(df['rouge_1/f_score'])
     full[col_rouge2f] = full['reviewID'].map(df['rouge_2/f_score'])
@@ -118,9 +113,8 @@ def main(args):
       np.mean(full[col_n_sentences]),
       np.mean(full[col_gt_coherence]),
       np.mean(full[col_coherence]),
-      np.mean(full[col_aspect_coverage]),
+      np.mean(full[col_coverage]),
       np.mean(full[col_bleu]),
-      np.mean(full[col_geo_mean]),
       np.mean(full[col_rouge1f]),
       np.mean(full[col_rouge2f]),
       np.mean(full[col_rougelf]),
