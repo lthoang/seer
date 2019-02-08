@@ -246,4 +246,4 @@ def array2string(x):
 def string2array(x):
   if len(x.split(';')) > 1:
     return [[j for j in i.split(',')] for i in x.split(';')]
-  return [i for i in x.split()]
+  return [i for i in x.split(',')]

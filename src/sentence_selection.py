@@ -263,8 +263,7 @@ def main(args):
  
         gtSentences = ' . '.join(gtSentences)
         selectedSentences = ' . '.join(result['selectedSentences'])
-        bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU, smooth=True)
-        
+        bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], max_order=MAX_ORDER_BLEU)
         candidateSentences = result['candidates']
         nSentences = len(candidateSentences)
         nReviews = len(set(candidateSentences['reviewID']))
