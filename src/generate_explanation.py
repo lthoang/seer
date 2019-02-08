@@ -60,9 +60,9 @@ EXPLANATION_OUTPUT_HEADER = [
 ]
 
 EFM_EXPLANATION_THRESHOLD = 3.0
-EFM_RECOMENDATION_TEMPLATE = 'You might be interested in [%s], on which this product performs well'
-EFM_DISRECOMENDATION_TEMPLATE = 'You might be interested in [%s], on which this product performs poorly'
-MTER_TEMPLATE = 'Its %s is %s'
+EFM_RECOMENDATION_TEMPLATE = 'You might be interested in [{}], on which this product performs well'
+EFM_DISRECOMENDATION_TEMPLATE = 'You might be interested in [{}], on which this product performs poorly'
+MTER_TEMPLATE = 'Its <{}> is [{}]'
 
 def parse_arguments():
   parser = argparse.ArgumentParser()
@@ -90,7 +90,53 @@ class ExplanationGenerator():
     explanation = []
     for sentence, aspectPosition, opinionPosition in zip(sentences, aspectPositions, opinionPositions):
       explanation.append(self.textCompletionModel.complete(user, item, sentence, aspectPosition, opinionPosition))
-    return explanation
+    aspects = string2array(str(template['aspects']))
+    return ' . '.join(explanation), aspects
+
+class EFMExplanationGenerator():
+  def __init__(self, template_df, efm):
+    self.template_df = template_df
+    self.efm = efm
+
+  def getExplanation(self, user, item):
+    template = self.template_df[(self.template_df['user'] == user) & (self.template_df['item'] == item)]
+    assert len(template) == 1
+    template = template.iloc[0]
+    explanation = []
+    aspects = string2array(str(template['aspects']))
+    coveredAspects = []
+    for aspect in set(aspects):
+      key = (item, aspect)
+      score = self.efm.getItemAspectScore(key)
+      if score >= EFM_EXPLANATION_THRESHOLD:
+        explanation.append(EFM_RECOMENDATION_TEMPLATE.format(aspect))
+      else:
+        explanation.append(EFM_DISRECOMENDATION_TEMPLATE.format(aspect))
+      coveredAspects.append(aspect)
+    return ' . '.join(explanation), coveredAspects
+
+class MTERExplanationGenerator():
+  def __init__(self, train_df, template_df, mter):
+    self.train_df = train_df
+    self.template_df = template_df
+    self.mter = mter
+
+  def getExplanation(self, user, item):
+    template = self.template_df[(self.template_df['user'] == user) & (self.template_df['item'] == item)]
+    itemOpinions = list(set(self.train_df[self.train_df['asin'] == item]['opinion'].tolist()))
+    assert len(template) == 1
+    template = template.iloc[0]
+    explanation = []
+    aspects = string2array(str(template['aspects']))
+    demand = Counter(aspects)
+    coveredAspects = []
+    for aspect, count in demand.items():
+      key = (user, item, aspect)
+      mterTopOpinions = self.mter.getTopKOpinions(key, itemOpinions, count)
+      for opinion in mterTopOpinions:
+        explanation.append(MTER_TEMPLATE.format(aspect, opinion))
+        coveredAspects.append(aspect)
+    return ' . '.join(explanation), coveredAspects
 
 class TextCompletionModel():
   def __init__(self, modelPath, preference):
@@ -126,6 +172,9 @@ class TextCompletionModel():
     sentence[opinionPosition] = '[{}]'.format(predictedOpinion)
     return ' '.join(sentence)
 
+def removeMask(text):
+  return re.sub(r"[\[\]\<\>\/]", " ", text)
+
 def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
@@ -138,20 +187,33 @@ def main(args):
   textCompletionModel = TextCompletionModel(args.model, preference)
 
   target = pd.read_csv(args.target)
-  generator = ExplanationGenerator(target, textCompletionModel)
+  if 'sentence-selection' in args.strategy:
+    generator = ExplanationGenerator(target, textCompletionModel)
+  elif 'efm' == args.strategy:
+    generator = EFMExplanationGenerator(target, preference)
+  elif 'mter' == args.strategy:
+    train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
+    train = train.reset_index()
+    train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
+    train['instance'] = train['reviewID'].map(str) + '-' + train['sentence'].map(str)
+    train.drop_duplicates('instance', inplace=True)
+    generator = MTERExplanationGenerator(train, target, preference)
 
   with open(os.path.join(args.out, EXPLANATION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=EXPLANATION_OUTPUT_HEADER)
     writer.writeheader()
-    for idx, row in target.iterrows():
+    for _, row in target.iterrows():
       try:
-        explanation = generator.getExplanation(row['user'], row['item'])
-        explanationCoherenceJaccard = pairs_coherence(explanation, sim_type='jaccard')
-        explanationCoherenceCosine = pairs_coherence(explanation, sim_type='cosine')
-        explanation = ' . '.join(explanation)
-        bleuScore = compute_bleu([[row['gt sentences'].split()]], [explanation.split()], max_order=MAX_ORDER_BLEU)
+        explanation, coveredAspects = generator.getExplanation(row['user'], row['item'])
         record = {'explanation': explanation}
+        explanation = removeMask(explanation)
+        explanationCoherenceJaccard = pairs_coherence(explanation.split('.'), sim_type='jaccard')
+        explanationCoherenceCosine = pairs_coherence(explanation.split('.'), sim_type='cosine')
+        bleuScore = compute_bleu([[row['gt sentences'].split()]], [explanation.split()], max_order=MAX_ORDER_BLEU)
         record.update(row)
+        gtAspects = string2array(row['gt aspects'])
+        coverage = len(lcs(sorted(gtAspects), sorted(coveredAspects))) / len(gtAspects) if len(gtAspects) > 0 else 0.0
+        record['coverage'] = coverage
         record['coherence jaccard'] = explanationCoherenceJaccard
         record['coherence cosine'] = explanationCoherenceCosine
         record['bleu'] = bleuScore[0]
