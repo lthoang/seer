@@ -70,7 +70,7 @@ def parse_arguments():
   parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -186,6 +186,38 @@ class MIPSentenceSelector(SentenceSelector):
     candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
     companies, facilities, customers, costs, facilityDemands = self._preprocessing(user, item, candidates, simplifiedDemand)
     solution, selectedFacilities, selectedCompanies = solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, self.alpha)
+    objectiveValue = solution.get_objective_values()[0] if solution.get_objective_values() is not None else None
+    objectiveBound = solution.get_objective_bounds()[0] if solution.get_objective_bounds() is not None else None
+    objectiveGap = solution.get_objective_gaps()[0] if solution.get_objective_gaps() is not None else None
+    solveTime = solution.get_solve_time()
+
+    selectedAspects = [facilities[i].type for i in selectedFacilities]
+
+    return {
+      'selectedSentences': [facilities[i].content for i in selectedFacilities],
+      'selectedReviews': [companies[i].name for i in selectedCompanies],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': [int(facilities[i].extra[0]) for i in selectedFacilities],
+      'aspectPositions': [int(facilities[i].extra[1]) for i in selectedFacilities],
+      'solveTime': solveTime,
+      'objectiveValue': objectiveValue,
+      'objectiveBound': objectiveBound,
+      'objectiveGap': objectiveGap,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
+class MIPNoAspectSentenceSelector(MIPSentenceSelector):
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    companies, facilities, customers, costs, _ = self._preprocessing(user, item, candidates, simplifiedDemand)
+    singleTypeFacilities = facilities.copy()
+    totalDemand = sum(simplifiedDemand.values())
+    singleTypeDemand = [FacilityTypeDemand(DUMMY_ASPECT, totalDemand, None)]
+    for i in range(len(facilities)):
+      singleTypeFacilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
+      customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
+    solution, selectedFacilities, selectedCompanies = solve_uflp_ext(companies, singleTypeFacilities, customers, singleTypeDemand, costs, self.alpha)
     objectiveValue = solution.get_objective_values()[0] if solution.get_objective_values() is not None else None
     objectiveBound = solution.get_objective_bounds()[0] if solution.get_objective_bounds() is not None else None
     objectiveGap = solution.get_objective_gaps()[0] if solution.get_objective_gaps() is not None else None
@@ -385,6 +417,33 @@ class GreedySentenceSelector(MIPSentenceSelector):
       'candidates': candidates
     }
 
+class GreedyNoAspectSentenceSelector(GreedySentenceSelector):
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    companies, facilities, customers, costs, _ = self._preprocessing(user, item, candidates, simplifiedDemand)
+    singleTypeFacilities = facilities.copy()
+    totalDemand = sum(simplifiedDemand.values())
+    for i in range(len(facilities)):
+      singleTypeFacilities[i] = Facility(facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
+      customers[i] = Customer(customers[i].name, DUMMY_ASPECT, customers[i].company, customers[i].content, customers[i].extra)
+    singleTypeDemand = {DUMMY_ASPECT: totalDemand}
+    solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(companies, singleTypeFacilities, customers, costs, singleTypeDemand)
+    selectedAspects = [facilities[i].type for i in selectedFacilities]
+
+    return {
+      'selectedSentences': [facilities[i].content for i in selectedFacilities],
+      'selectedReviews': [companies[i].name for i in selectedCompanies],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': [int(facilities[i].extra[0]) for i in selectedFacilities],
+      'aspectPositions': [int(facilities[i].extra[1]) for i in selectedFacilities],
+      'solveTime': solution['solveTime'],
+      'objectiveValue': solution['objectiveValue'],
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
 def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
@@ -423,9 +482,13 @@ def main(args):
 
   if 'random' in args.strategy:
     selector = RandomSentenceSelector(train)
+  elif 'greedy-no-aspect' in args.strategy:
+    selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'greedy' in args.strategy:
     selector = GreedySentenceSelector(train, preference, args.alpha, args.strategy)
-  else:
+  elif 'mip-no-aspect' in args.strategy:
+    selector = MIPNoAspectSentenceSelector(train, preference, args.alpha)
+  elif 'mip' in args.strategy:
     selector = MIPSentenceSelector(train, preference, args.alpha)
 
   with open(os.path.join(args.out, SENTENCE_SELECTION_OUTPUT_FILENAME), 'w') as f:
