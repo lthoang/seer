@@ -70,7 +70,7 @@ def parse_arguments():
   parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector-efm', 'review-selection-aspect-vector-mter', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -139,6 +139,45 @@ class RandomSentenceSelector(SentenceSelector):
       'objectiveBound': None,
       'objectiveGap': None,
       'demand': simplifiedDemandBk,
+      'candidates': candidates
+    }
+
+class SimilarAspectVectorReviewSelector(SentenceSelector):
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    curTime = time.time()
+    review_df = self.train[self.train['asin'] == item].groupby(['reviewerID', 'asin', 'reviewID'])['reviewerID', 'asin', 'reviewID'].nunique().drop(columns=['reviewerID', 'asin', 'reviewID']).reset_index()
+    maxSimilarityScore = -1
+    selectedReview = None
+    aspectVector = self.preference.getAspectVector((user, item)).reshape(-1,1)
+    for _, row in review_df.iterrows():
+      reviewAspectVector = self.preference.getAspectVector((row['reviewerID'], item)).reshape(-1,1)
+      similarity = cosine_similarity(aspectVector, reviewAspectVector).sum()
+      if similarity > maxSimilarityScore:
+        selectedReview = (row['reviewerID'], row['asin'], row['reviewID'])
+
+    selectedSentences = []
+    selectedAspects = []
+    opinionPositions = []
+    aspectPositions = []
+    for _, row in self.train[self.train['reviewID']==selectedReview[2]].iterrows():
+      selectedSentences.append(row['sentence'])
+      selectedAspects.append(row['aspect'])
+      opinionPositions.append(int(float(row['opinion_pos'])))
+      aspectPositions.append(int(float(row['aspect_pos'])))
+
+    solveTime = time.time() - curTime
+    return {
+      'selectedSentences': selectedSentences,
+      'selectedReviews': [selectedReview[2]],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': opinionPositions,
+      'aspectPositions': aspectPositions,
+      'solveTime': solveTime,
+      'objectiveValue': None,
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
       'candidates': candidates
     }
 
@@ -252,7 +291,6 @@ class GreedySentenceSelector(MIPSentenceSelector):
     n_customer = len(customers)
     n_type = len(demand)
     company2index = {companies[i].name: i for i in range(n_company)}
-    facility2index = {facilities[i].name: i for i in range(n_facility)}
     aspect2index = {a: i for i, a in enumerate(demand)}
     companyCosts = np.array([self.alpha * companies[i].cost for i in range(n_company)])
     costs = (1 - self.alpha) * costs
@@ -482,6 +520,8 @@ def main(args):
 
   if 'random' in args.strategy:
     selector = RandomSentenceSelector(train)
+  elif 'review-selection-aspect-vector' in args.strategy:
+    selector = SimilarAspectVectorReviewSelector(train, preference)
   elif 'greedy-no-aspect' in args.strategy:
     selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'greedy' in args.strategy:
