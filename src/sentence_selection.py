@@ -70,7 +70,7 @@ def parse_arguments():
   parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -145,6 +145,7 @@ class RandomSentenceSelector(SentenceSelector):
 class MIPSentenceSelector(SentenceSelector):
   def __init__(self, train, preference, alpha=0.5):
     SentenceSelector.__init__(self, train, preference)
+    assert alpha >= 0 and alpha <= 1
     self.alpha = alpha
 
   def _preprocessing(self, user, item, candidates, simplifiedDemand):
@@ -206,6 +207,184 @@ class MIPSentenceSelector(SentenceSelector):
       'candidates': candidates
     }
 
+class GreedySentenceSelector(MIPSentenceSelector):
+  def __init__(self, train, preference, alpha, strategy='greedy'):
+    MIPSentenceSelector.__init__(self, train, preference, alpha)
+    self.strategy = strategy
+
+  def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
+    selectedFacilities = []
+    selectedCompanies = []
+    n_company = len(companies)
+    n_facility = len(facilities)
+    n_customer = len(customers)
+    n_type = len(demand)
+    company2index = {companies[i].name: i for i in range(n_company)}
+    facility2index = {facilities[i].name: i for i in range(n_facility)}
+    aspect2index = {a: i for i, a in enumerate(demand)}
+    companyCosts = np.array([self.alpha * companies[i].cost for i in range(n_company)])
+    costs = (1 - self.alpha) * costs
+    d = np.zeros(n_type).astype(int)
+
+    for aspect, count in demand.items():
+      d[aspect2index[aspect]] = count
+    companyFacilities = np.zeros((n_company, n_facility)).astype(int)
+    typeFacilities = np.zeros((n_type, n_facility)).astype(int)
+    facilityCustomers = np.zeros((n_facility, n_customer)).astype(int)
+
+    for i in range(n_facility):
+      companyFacilities[company2index[facilities[i].company], i] = 1
+      typeFacilities[aspect2index[facilities[i].type], i] = 1
+      for j in range(n_customer):
+        if facilities[i].type == customers[j].type:
+          facilityCustomers[i,j] = 1
+
+    uncoveredCustomers = np.array(range(n_customer))
+
+    allCustomers = np.array(range(n_customer))
+
+    getFacilitiesByType = lambda t: np.where(typeFacilities[t]==1)[0]
+    getCustomersByType = lambda t: getFacilitiesByType(t)
+    getFacilitiesByCompany = lambda t: np.where(companyFacilities[t]==1)[0]
+    getCompanyByFacility = lambda t: np.where(companyFacilities[:,t]==1)[0]
+    getAllFacilitiesServingCosts = lambda avaiFacilities, customer: costs.take(avaiFacilities, axis=0).take([customer], axis=1)
+    getMinServingCost = lambda avaiFacilities, customer: min(getAllFacilitiesServingCosts(avaiFacilities, customer))
+
+    genCombinations = lambda lst, r: [list(combination) for combination in combinations(lst, r)]
+    getSameTypeFacilities = lambda customer: np.where(facilityCustomers[:, customer]==1)[0]
+    getSameTypeCustomers = lambda facility: getSameTypeFacilities(Facility)
+    # greedy set covering approximation
+    curTime = time.time()
+    while len(uncoveredCustomers) > 0:
+      selectedSet = None
+      minAvgCost = 10e8
+      for i in range(n_company):
+        if i in selectedCompanies:
+          continue
+        facilitiesByCompany = getFacilitiesByCompany(i)
+        bestFacilities = []
+        bestCustomersCoverage = []
+        totalCoverage = 0
+        totalCost = 0
+        for j in range(n_type):
+          if d[j] == 0:
+            continue
+          fixedCustomers = []
+          availableFacilities = np.intersect1d(facilitiesByCompany, np.intersect1d(getFacilitiesByType(j), uncoveredCustomers))
+          availableCustomers = np.intersect1d(getCustomersByType(j), uncoveredCustomers)
+
+          if len(availableCustomers) == 0 or len(availableFacilities) == 0:
+            continue
+
+          if d[j] <= len(availableFacilities):
+            fixedCustomers = availableCustomers
+            r = d[j]
+          else:
+            r = len(availableFacilities)
+
+          enumerateCustomers = np.setdiff1d(availableCustomers, fixedCustomers)
+          minAvgServingCost = 10e8
+          bestChoice = None
+          for choice in genCombinations(availableFacilities, r):
+            if len(choice) == 0:
+              continue
+            coveredCustomers = fixedCustomers
+            costForFixedCustomers = sum([getMinServingCost(choice, k) for k in coveredCustomers])
+            nCustomerCoverage = len(coveredCustomers)
+            if nCustomerCoverage > 0:
+              avgCost = (companyCosts[i] + costForFixedCustomers) / nCustomerCoverage
+              if avgCost < minAvgServingCost:
+                minAvgServingCost = avgCost
+                bestChoice = (choice, coveredCustomers.tolist(), costForFixedCustomers)
+
+            avgCosts = []
+            for k in enumerateCustomers:
+              avgCost = sum((costForFixedCustomers + getMinServingCost(choice, k)) / (nCustomerCoverage + 1))
+              avgCosts.append(avgCost)
+
+            currentServingCost = costForFixedCustomers
+            for k in np.argsort(avgCosts).tolist():
+              nextCustomer = enumerateCustomers[k]
+              coveredCustomers = np.union1d(coveredCustomers, [nextCustomer])
+              currentServingCost += min(costs.take(choice, axis=0).take([nextCustomer], axis=1))
+              nCustomerCoverage += 1
+              avgCost = (companyCosts[i] + currentServingCost) / nCustomerCoverage
+              if avgCost < minAvgServingCost:
+                minAvgServingCost = avgCost
+                bestChoice = (choice, coveredCustomers.tolist(), currentServingCost)
+
+          bestFacilities += bestChoice[0]
+          totalCoverage += len(bestChoice[1])
+          bestCustomersCoverage += bestChoice[1]
+          totalCost += sum(bestChoice[2])
+
+        totalCost += companyCosts[i]
+        avgCost =  totalCost / totalCoverage
+        if avgCost < minAvgCost:
+          minAvgCost = avgCost
+          selectedSet = (i, bestFacilities, bestCustomersCoverage, totalCost)
+
+      selectedCompanies.append(selectedSet[0])
+      selectedFacilities += selectedSet[1]
+      uncoveredCustomers = np.setdiff1d(uncoveredCustomers, selectedSet[2])
+      d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
+
+    assert np.where(d>=0)[0].size == d.size
+
+    if 'local' in self.strategy and sum(d) > 0:
+      while sum(d) > 0:
+        for i in range(n_type):
+          while d[i] > 0:
+            availableFacilities = np.setdiff1d(getFacilitiesByType(i), selectedFacilities)
+            bestDeltaCost = 10e8
+            promotedCustomer = None
+            promotedOwner = None
+            for facility in availableFacilities:
+              deltaCost = - getMinServingCost(np.intersect1d(getSameTypeFacilities(facility), selectedFacilities), facility)
+              facilityOwner = getCompanyByFacility(facility)
+              deltaCost += companyCosts[facilityOwner] if facilityOwner not in selectedCompanies else 0
+              sameTypeCustomers = getSameTypeCustomers(facility)
+              for customer in sameTypeCustomers:
+                previousMinServingCost = getMinServingCost(np.intersect1d(getSameTypeFacilities(customer), selectedFacilities), customer)
+                currentMinServingCost = getMinServingCost(np.intersect1d(getSameTypeFacilities(customer), selectedFacilities + [facility]), customer)
+                if currentMinServingCost < previousMinServingCost:
+                  deltaCost += (previousMinServingCost - currentMinServingCost)
+              if deltaCost < bestDeltaCost:
+                bestDeltaCost = deltaCost
+                promotedCustomer = facility
+                promotedOwner = facilityOwner
+            selectedFacilities.append(promotedCustomer)
+            if promotedOwner not in selectedCompanies:
+              selectedCompanies.append(promotedOwner)
+
+            d[i] -= 1
+
+    totalCost = sum(companyCosts.take(selectedCompanies))+ sum([min(costs.take(np.intersect1d(getSameTypeFacilities(k), selectedFacilities), axis=0).take([k], axis=1)) for k in allCustomers])
+    solveTime = time.time() - curTime
+    solution = {'objectiveValue': totalCost[0], 'solveTime': solveTime}
+
+    return solution, selectedFacilities, selectedCompanies
+
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    companies, facilities, customers, costs, _ = self._preprocessing(user, item, candidates, simplifiedDemand)
+    solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(companies, facilities, customers, costs, simplifiedDemand)
+    selectedAspects = [facilities[i].type for i in selectedFacilities]
+
+    return {
+      'selectedSentences': [facilities[i].content for i in selectedFacilities],
+      'selectedReviews': [companies[i].name for i in selectedCompanies],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': [int(facilities[i].extra[0]) for i in selectedFacilities],
+      'aspectPositions': [int(facilities[i].extra[1]) for i in selectedFacilities],
+      'solveTime': solution['solveTime'],
+      'objectiveValue': solution['objectiveValue'],
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
 def main(args):
   if not os.path.exists(args.out):
     os.makedirs(args.out)
@@ -213,9 +392,9 @@ def main(args):
     set_random_seed(args.random_seed)
 
   if 'mter' in args.strategy:
-    preferenceParser = MTEREvaluator(args.indir, args.mter_dir)
+    preference = MTEREvaluator(args.indir, args.mter_dir)
   else:
-    preferenceParser = EFMEvaluator(args.indir, args.efm_dir)
+    preference = EFMEvaluator(args.indir, args.efm_dir)
 
   train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
   train = train.reset_index()
@@ -244,8 +423,10 @@ def main(args):
 
   if 'random' in args.strategy:
     selector = RandomSentenceSelector(train)
+  elif 'greedy' in args.strategy:
+    selector = GreedySentenceSelector(train, preference, args.alpha, args.strategy)
   else:
-    selector = MIPSentenceSelector(train, preferenceParser, args.alpha)
+    selector = MIPSentenceSelector(train, preference, args.alpha)
 
   with open(os.path.join(args.out, SENTENCE_SELECTION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=SENTENCE_SELECTION_OUTPUT_HEADER)
