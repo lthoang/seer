@@ -142,6 +142,52 @@ class RandomSentenceSelector(SentenceSelector):
       'candidates': candidates
     }
 
+class TextRankSentenceSelector(SentenceSelector):
+
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+
+    curTime = time.time()
+    selectedSentences = []
+    selectedReviews = []
+    selectedAspects = []
+    opinionPositions = []
+    aspectPositions = []
+
+    sentence_df = self.train[self.train['asin'] == item]
+    sentences = sentence_df['sentence'].tolist()
+    totalDemand = sum(simplifiedDemand.values())
+    totalSentences = len(sentences)
+    ratio = 1. * totalDemand / totalSentences + 10e-8
+    summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
+    sentences = [s.strip() for s in summary.strip().split('.') if len(s) > 0]
+
+    for _, row in sentence_df.iterrows():
+      if row['sentence'] in sentences:
+        if selectedSentences.count(row['sentence']) >= sentences.count(row['sentence']):
+          continue
+        selectedSentences.append(row['sentence'])
+        selectedAspects.append(row['aspect'])
+        if row['reviewID'] not in selectedReviews:
+          selectedReviews.append(row['reviewID'])
+        aspectPositions.append(row['aspect_pos'])
+        opinionPositions.append(row['opinion_pos'])
+    solveTime = time.time() - curTime
+
+    return {
+      'selectedSentences': selectedSentences,
+      'selectedReviews': selectedReviews,
+      'selectedAspects': selectedAspects,
+      'opinionPositions': opinionPositions,
+      'aspectPositions': aspectPositions,
+      'solveTime': solveTime,
+      'objectiveValue': None,
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
 class SimilarAspectVectorReviewSelector(SentenceSelector):
   def select(self, user, item, demand):
     candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
@@ -593,6 +639,8 @@ def main(args):
 
   if 'random' in args.strategy:
     selector = RandomSentenceSelector(train)
+  if 'textrank' in args.strategy:
+    selector = TextRankSentenceSelector(train)
   elif 'review-selection-aspect-vector' in args.strategy:
     selector = SimilarAspectVectorReviewSelector(train, preference)
   elif 'review-selection-user-tf-idf' in args.strategy:
