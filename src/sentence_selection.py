@@ -181,6 +181,46 @@ class SimilarAspectVectorReviewSelector(SentenceSelector):
       'candidates': candidates
     }
 
+class SimilarUserTfIdfReviewSelector(SentenceSelector):
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    curTime = time.time()
+
+    review_df = self.train[self.train['asin'] == item].groupby(['reviewerID', 'asin', 'reviewID'])['reviewerID', 'asin', 'reviewID'].nunique().drop(columns=['reviewerID', 'asin', 'reviewID']).reset_index()
+    reviewers = [user]
+    reviewers += review_df['reviewerID'].tolist()
+    corpus = [' . '.join(self.train[self.train['reviewerID']==u]['sentence'].tolist()) for u in reviewers]
+    vectorizer = TfidfVectorizer()
+    X = vectorizer.fit_transform(corpus)
+    scores = cosine_similarity(X, X)[0][1:].tolist()
+    idx = scores.index(max(scores))
+    selectedReviewID = review_df.iloc[idx]['reviewID']
+
+    selectedSentences = []
+    selectedAspects = []
+    opinionPositions = []
+    aspectPositions = []
+    for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
+      selectedSentences.append(row['sentence'])
+      selectedAspects.append(row['aspect'])
+      opinionPositions.append(int(float(row['opinion_pos'])))
+      aspectPositions.append(int(float(row['aspect_pos'])))
+
+    solveTime = time.time() - curTime
+    return {
+      'selectedSentences': selectedSentences,
+      'selectedReviews': [selectedReviewID],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': opinionPositions,
+      'aspectPositions': aspectPositions,
+      'solveTime': solveTime,
+      'objectiveValue': None,
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
 class MIPSentenceSelector(SentenceSelector):
   def __init__(self, train, preference, alpha=0.5):
     SentenceSelector.__init__(self, train, preference)
@@ -522,6 +562,8 @@ def main(args):
     selector = RandomSentenceSelector(train)
   elif 'review-selection-aspect-vector' in args.strategy:
     selector = SimilarAspectVectorReviewSelector(train, preference)
+  elif 'review-selection-user-tf-idf' in args.strategy:
+    selector = SimilarUserTfIdfReviewSelector(train)
   elif 'greedy-no-aspect' in args.strategy:
     selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'greedy' in args.strategy:
