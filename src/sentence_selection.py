@@ -221,6 +221,39 @@ class SimilarUserTfIdfReviewSelector(SentenceSelector):
       'candidates': candidates
     }
 
+class ComprehensiveReviewSelector(SentenceSelector):
+  def select(self, user, item, demand):
+    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
+    curTime = time.time()
+    temp = self.train[(self.train['asin']==item)].groupby(['reviewID'])['aspect'].apply(list).reset_index()
+    gtAspects = sum([[aspect for _ in range(count)] for aspect, count in demand.items()], [])
+    temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x)))/ len(gtAspects))
+    selectedReviewID = temp.sort_values(by=['coverage'], ascending=False)['reviewID'].tolist()[0]
+    selectedSentences = []
+    selectedAspects = []
+    opinionPositions = []
+    aspectPositions = []
+    for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
+      selectedSentences.append(row['sentence'])
+      selectedAspects.append(row['aspect'])
+      opinionPositions.append(int(float(row['opinion_pos'])))
+      aspectPositions.append(int(float(row['aspect_pos'])))
+
+    solveTime = time.time() - curTime
+    return {
+      'selectedSentences': selectedSentences,
+      'selectedReviews': [selectedReviewID],
+      'selectedAspects': selectedAspects,
+      'opinionPositions': opinionPositions,
+      'aspectPositions': aspectPositions,
+      'solveTime': solveTime,
+      'objectiveValue': None,
+      'objectiveBound': None,
+      'objectiveGap': None,
+      'demand': simplifiedDemand,
+      'candidates': candidates
+    }
+
 class MIPSentenceSelector(SentenceSelector):
   def __init__(self, train, preference, alpha=0.5):
     SentenceSelector.__init__(self, train, preference)
@@ -564,6 +597,8 @@ def main(args):
     selector = SimilarAspectVectorReviewSelector(train, preference)
   elif 'review-selection-user-tf-idf' in args.strategy:
     selector = SimilarUserTfIdfReviewSelector(train)
+  elif 'review-selection-comprehensive' in args.strategy:
+    selector = ComprehensiveReviewSelector(train)
   elif 'greedy-no-aspect' in args.strategy:
     selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'greedy' in args.strategy:
