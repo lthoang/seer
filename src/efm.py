@@ -98,15 +98,6 @@ def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, 
       Y[item, aspect] = sentiment_score(k * sentiment_polarity, N)
   return Y
 
-def get_MSE(U1, U2, H1, H2, V, A, X, Y, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v):
-  e1 = ((U1.dot(U2.T) + H1.dot(H2.T) - A) ** 2).mean()
-  e2 = lambda_x * mse(U1.dot(V.T), X)
-  e3 = lambda_y * mse(U2.dot(V.T), Y)
-  e4 = lambda_u * (ms(U1) + ms(U2))
-  e5 = lambda_h * (ms(H1) + ms(H2))
-  e6 = lambda_v * ms(V1)
-  return e1 + e2 + e3 + e4 + e5 + e6
-
 def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, alpha):
   m = X.shape[0]
   p = X.shape[1]
