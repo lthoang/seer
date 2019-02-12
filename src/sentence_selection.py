@@ -609,7 +609,7 @@ def main(args):
 
   if 'mter' in args.strategy:
     preference = MTEREvaluator(args.indir, args.mter_dir)
-  else:
+  elif 'efm' in args.strategy:
     preference = EFMEvaluator(args.indir, args.efm_dir)
 
   train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
