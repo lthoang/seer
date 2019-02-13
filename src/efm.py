@@ -121,11 +121,9 @@ def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, a
           for k in range(r):
             U1[i, k] = U1[i, k] + alpha * (2 * e1_ij * U2[j, k] - 2 * lambda_u * U1[i, k])
             U2[j, k] = U2[j, k] + alpha * (2 * e1_ij * U1[i, k] - 2 * lambda_u * U2[j, k])
-            #E += lambda_u * (pow(U1[i, k], 2) + pow(U2[j, k], 2))
           for k in range(r_):
             H1[i, k] = H1[i, k] + alpha * (2 * e1_ij * H2[j, k] - 2 * lambda_h * H1[i, k])
             H2[j, k] = H2[j, k] + alpha * (2 * e1_ij * H1[i, k] - 2 * lambda_h * H2[j, k])
-            #E += lambda_h * (pow(H1[i, k], 2) + pow(H2[j, k], 2))
     for i in range(len(X)):
       for j in range(len(X[i])):
         if X[i, j] > 0:
@@ -134,7 +132,6 @@ def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, a
           for k in range(r):
             U1[i, k] = U1[i, k] + alpha * (2 * e2_ij * V[j, k])
             V[j, k] = V[j, k] + alpha * (2 * e2_ij * U1[i, k] - 2 * lambda_v * V[j, k])
-            #E += lambda_v * (pow(V[j, k], 2))
     for i in range(len(Y)):
       for j in range(len(Y[i])):
         if Y[i, j] > 0:
@@ -146,9 +143,7 @@ def train(A, X, Y, r, r_, lambda_x, lambda_y, lambda_u, lambda_h, lambda_v, T, a
     e4 = lambda_u * (np.sum(U1 ** 2) + np.sum(U2 ** 2))
     e5 = lambda_h * (np.sum(H1 ** 2) + np.sum(H2 ** 2))
     e6 = lambda_v * (np.sum(V ** 2))
-    # print("E: " + str(E))
     E += e4 + e5 + e6
-    # print(E)
     print('iter:', t, ', loss:', E)
   return [U1, U2, V, H1, H2]
 
