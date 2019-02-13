@@ -121,8 +121,7 @@ class AspectSentiContext2Vec(chainer.Chain):
     with self.init_scope():
       self.l2r_embed = L.EmbedID(n_vocab, n_units)
       self.r2l_embed = L.EmbedID(n_vocab, n_units)
-      self.l1 = L.Linear(n_aspect, 2 * hidden_units)
-      self.l2 = L.Linear(2 * hidden_units, n_units)
+      self.l1 = L.Linear(n_aspect, n_units)
       self.loss_func = loss_func
       self.l2r_1 = L.LSTM(n_units, hidden_units)
       self.r2l_1 = L.LSTM(n_units, hidden_units)
@@ -159,13 +158,11 @@ class AspectSentiContext2Vec(chainer.Chain):
     if self.drop_ratio > 0:
       with chainer.using_config('train', self.train):
         aspect_senti_h = F.relu(self.l1(F.dropout(aspect_senti_v, ratio=self.drop_ratio)))
-        aspect_senti_tok = self.l2(F.dropout(aspect_senti_h, ratio=self.drop_ratio))
     else:
       aspect_senti_h = F.relu(self.l1(aspect_senti_v))
-      aspect_senti_tok = self.l2(aspect_senti_h)
 
-    self.l2r_1(aspect_senti_tok)
-    self.r2l_1(aspect_senti_tok)
+    self.l2r_1(aspect_senti_h)
+    self.r2l_1(aspect_senti_h)
 
     l2r_sent_h = []
     for i in range(l2r_sent.shape[1]-1): # ignore the last word in the sentence
