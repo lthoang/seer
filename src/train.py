@@ -39,7 +39,7 @@ def parse_arguments():
   parser.add_argument('-m', '--model', default='result/model.params', help='Model output params file (for resume training only)')
   parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
-  parser.add_argument('-lr', '--learning_rate', type=float, default=0.002, help='Initial learning rate for RMSprop')
+  parser.add_argument('-lr', '--learning_rate', type=float, default=0.001, help='Initial learning rate for RMSprop')
   parser.add_argument('-mr', '--min_learning_rate', type=float, default=1e-8, help='Minimum learning rate')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
   parser.add_argument('-ss', '--stepsize', type=int, default=5, help='Step size')
