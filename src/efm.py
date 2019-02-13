@@ -34,7 +34,6 @@ def get_matrices(path, user2index, item2index, aspect2index, N=5):
   # user item rating matrix
   A = np.zeros((n_user, n_item))
   aspects_count_by_user = {}
-  aspects_count_by_item = {}
   aspects_sentiment_by_item = {}
   with open(path, 'r') as f:
     for line in f:
@@ -55,19 +54,13 @@ def get_matrices(path, user2index, item2index, aspect2index, N=5):
           aspects_count_by_user[user_id][aspect] = 0
         aspects_count_by_user[user_id][aspect] += count
 
-        if item_id not in aspects_count_by_item:
-          aspects_count_by_item[item_id] = {}
-        if aspect not in aspects_count_by_item[item_id]:
-          aspects_count_by_item[item_id][aspect] = 0
-        aspects_count_by_item[item_id][aspect] += count
-
         if item_id not in aspects_sentiment_by_item:
           aspects_sentiment_by_item[item_id] = {}
         if aspect not in aspects_sentiment_by_item[item_id]:
           aspects_sentiment_by_item[item_id][aspect] = 0
         aspects_sentiment_by_item[item_id][aspect] += sentiment
   X = get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N)
-  Y = get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, aspects_count_by_item, N)
+  Y = get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, N)
   return [A, X, Y]
 
 def get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N):
@@ -81,7 +74,7 @@ def get_user_aspect_matrix(user2index, aspect2index, aspects_count_by_user, N):
       X[user, aspect] = frequent_score(count, N)
   return X
 
-def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, aspects_count_by_item, N):
+def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, N):
   n_item = max(item2index.values()) + 1
   n_aspect = max(aspect2index.values()) + 1
   Y = np.zeros((n_item, n_aspect))
@@ -89,14 +82,7 @@ def get_item_aspect_matrix(item2index, aspect2index, aspects_sentiment_by_item, 
     if item not in aspects_sentiment_by_item:
       continue
     for aspect, sentiment in aspects_sentiment_by_item[item].items():
-      if sentiment > 0:
-        sentiment_polarity = 1
-      elif sentiment < 0:
-        sentiment_polarity = -1
-      else:
-        sentiment_polarity = 0
-      k = aspects_count_by_item[item][aspect]
-      Y[item, aspect] = sentiment_score(k * sentiment_polarity, N)
+      Y[item, aspect] = sentiment_score(sentiment, N)
   return Y
 
 @jit(nopython=True)
