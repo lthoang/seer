@@ -70,7 +70,7 @@ def parse_arguments():
   parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector-efm', 'review-selection-aspect-vector-mter', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector-efm', 'review-selection-aspect-vector-mter', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -647,10 +647,11 @@ def main(args):
     selector = SimilarUserTfIdfReviewSelector(train)
   elif 'review-selection-comprehensive' in args.strategy:
     selector = ComprehensiveReviewSelector(train)
-  elif 'greedy-no-aspect' in args.strategy:
-    selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'greedy' in args.strategy:
-    selector = GreedySentenceSelector(train, preference, args.alpha, args.strategy)
+    if 'no-aspect' in args.strategy:
+      selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
+    else:
+      selector = GreedySentenceSelector(train, preference, args.alpha, args.strategy)
   elif 'mip-no-aspect' in args.strategy:
     selector = MIPNoAspectSentenceSelector(train, preference, args.alpha)
   elif 'mip' in args.strategy:
