@@ -157,6 +157,8 @@ class EFMEvaluator():
     self.H1 = load_dense_matrix(os.path.join(efm_path, 'H1'))
     self.H2 = load_dense_matrix(os.path.join(efm_path, 'H2'))
     self.V = load_dense_matrix(os.path.join(efm_path, 'V'))
+    self.estimatedX = self.getEstimatedX()
+    self.estimatedY = self.getEstimatedY()
 
   def getEstimatedX(self):
     return self.U1.dot(self.V.T)
@@ -164,31 +166,23 @@ class EFMEvaluator():
   def getEstimatedY(self):
     return self.U2.dot(self.V.T)
 
-  def getPredictedUserAspectVec(self):
-    estimatedX = self.getEstimatedX()
-    aspectVectorByUser = {}
-    for user, userId in self.user2index.items():
-      aspectVectorByUser[user] = estimatedX[userId]
-    return aspectVectorByUser
-
   def getAspectVector(self, key):
     userId = self.user2index[key[0]]
     itemId = self.item2index[key[1]]
-    return self.getEstimatedX()[userId] * self.getEstimatedY()[itemId]
+    return self.estimatedX[userId] * self.estimatedY[itemId]
 
   def getAspectScore(self, key):
     userId = self.user2index[key[0]]
     itemId = self.item2index[key[1]]
     aspect = key[2][0:key[2].index('/')] if '/' in key[2] else key[2]
     aspectId = self.aspect2index[aspect]
-    return self.getEstimatedX()[userId, aspectId] * self.getEstimatedY()[itemId, aspectId]
+    return self.estimatedX[userId, aspectId] * self.estimatedY[itemId, aspectId]
 
   def getItemAspectScore(self, key):
-    estimatedY = self.getEstimatedY()
     itemId = self.item2index[key[0]]
     aspect = key[1][0:key[1].index('/')] if '/' in key[1] else key[1]
     aspectId = self.aspect2index[aspect]
-    return estimatedY[itemId, aspectId]
+    return self.estimatedY[itemId, aspectId]
 
 def main(args):
   if not os.path.exists(args.out):
