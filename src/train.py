@@ -39,6 +39,7 @@ def parse_arguments():
   parser.add_argument('-m', '--model', default='result/model.params', help='Model output params file (for resume training only)')
   parser.add_argument('-c', '--context', default='asc2v', choices=['c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
   parser.add_argument('-t', '--trimfreq', default=0, type=int, help='minimum frequency for word in training')
+  parser.add_argument('-a', '--alpha', type=float, default=0.99, help='RMSProp exponential decay rate of the second order moment')
   parser.add_argument('-lr', '--learning_rate', type=float, default=0.001, help='Initial learning rate for RMSprop')
   parser.add_argument('-mr', '--min_learning_rate', type=float, default=1e-8, help='Minimum learning rate')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
@@ -185,13 +186,9 @@ def main(args):
   model = get_context_model(args, data_loader)
 
   if args.optimizer == 'rmsprop':
-    optimizer = O.RMSprop(lr=args.learning_rate)
+    optimizer = O.RMSprop(lr=args.learning_rate, alpha=args.alpha)
   elif args.optimizer == 'adam':
     optimizer = O.Adam(amsgrad=args.amsgrad)
-  elif args.optimizer == 'smorms3':
-    optimizer = O.SMORMS3(lr=args.learning_rate)
-  elif args.optimizer == 'rmspropgraves':
-    optimizer = O.RMSpropGraves(lr=args.learning_rate)
 
   optimizer.setup(model)
   if args.grad_clip:
