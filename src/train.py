@@ -44,6 +44,7 @@ def parse_arguments():
   parser.add_argument('-mr', '--min_learning_rate', type=float, default=1e-8, help='Minimum learning rate')
   parser.add_argument('-sl', '--schedule_lr', action='store_true', help='Scheduling learning rate')
   parser.add_argument('-ss', '--stepsize', type=int, default=5, help='Step size')
+  parser.add_argument('-bs', '--begin_step', type=int, default=0, help='Begin step size with equal learning rate as first step')
   parser.add_argument('-lr_reduce', '--lr_reduce', type=float, default=0.1, help='Custom adaptive learning rate reduce factor')
   parser.add_argument('-gc', '--grad_clip', default=None, type=float, help='if specified, clip l2 of the gradient to this value')
   parser.add_argument('-np', '--ns_power', default=0.75, type=float, help='Negative sampling power')
@@ -213,6 +214,7 @@ def main(args):
       value_list = args.learning_rate * args.lr_reduce ** epoch_list
       value_list[value_list < args.min_learning_rate] = args.min_learning_rate
       epoch_list *= args.stepsize
+      epoch_list += args.begin_step
       trainer.extend(schedule_optimizer_value(epoch_list.tolist(), value_list.tolist()))
 
   trainer.run()
