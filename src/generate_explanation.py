@@ -202,7 +202,7 @@ def main(args):
   with open(os.path.join(args.out, EXPLANATION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=EXPLANATION_OUTPUT_HEADER)
     writer.writeheader()
-    for _, row in target.iterrows():
+    for _, row in tqdm(target.iterrows()):
       try:
         explanation, coveredAspects = generator.getExplanation(row['user'], row['item'])
         record = {'explanation': explanation}
