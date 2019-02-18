@@ -38,13 +38,12 @@ def main(args):
         reviewIds = set(generated['id'])
       dfs.append(generated)
       ids.append(prefix)
-      reviewIds = reviewIds.intersection(set(generated[generated['n_selected_sentences'] > 1]['id']))
-      reviewIds = reviewIds.intersection(set(generated[generated['n_gt_sentences'] > 1]['id']))
+      reviewIds = reviewIds.intersection(set(generated['id']))
     else:
       print('WARN - File not found {}'.format(explanationPath))
 
   nValidIds = len(reviewIds)
-  print('# valid coherence ids:', nValidIds)
+  print('# valid ids:', nValidIds)
   reviewIds = list(reviewIds)
 
   pd.DataFrame(data={'reviewID': reviewIds}).to_csv(os.path.join(args.out, VALID_IDS_FILENAME), index=False)
@@ -54,8 +53,6 @@ def main(args):
     'n_valid_ids': [],
     'n_review': [],
     'n_sentence': [],
-    'gt coherence': [],
-    'coherence': [],
     'coverage': [],
     'bleu': [],
     'rouge_l/f_score': [],
@@ -67,8 +64,6 @@ def main(args):
     data['n_valid_ids'].append(nValidIds)
     data['n_review'].append(np.mean(generated['n_selected_reviews']))
     data['n_sentence'].append(np.mean(generated['n_selected_sentences']))
-    data['gt coherence'].append(np.mean(generated['gt coherence cosine']))
-    data['coherence'].append(np.mean(generated['coherence cosine']))
     data['coverage'].append(np.mean(generated['coverage']))
     data['bleu'].append(np.mean(generated['bleu']))
     data['rouge_l/f_score'].append(np.mean(generated['rouge_l/f_score']))
