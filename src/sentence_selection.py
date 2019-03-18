@@ -82,10 +82,13 @@ class SentenceSelector():
     self.train = train
     self.preference = preference
 
-  def _getCandidatesForDemand(self, user, item, demand):
+  def _getCandidatesForDemand(self, user, item, demand, simplify=True):
     # get candidates sentences
     aspects = [aspect for aspect, count in demand.items() if count > 0]
-    candidates = self.train[(self.train['asin'] == item) & (self.train['aspect'].isin(aspects))]
+    if simplify:
+      candidates = self.train[(self.train['asin'] == item) & (self.train['aspect'].isin(aspects))]
+    else:
+      candidates = self.train
     simplifiedDemand = {}
     for aspect, count in demand.items():
       if count > 0:
@@ -188,6 +191,14 @@ class TextRankSentenceSelector(SentenceSelector):
       'candidates': candidates
     }
 
+def getMostRelevantSentences(sentences, aspects, demand):
+  demand2count = Counter(demand)
+  keepIds = list(range(len(aspects)))
+  for i in range(len(sentences)):
+    if aspects[i] not in demand2count:
+      keepIds.remove(i)
+  return keepIds
+
 class SimilarAspectVectorReviewSelector(SentenceSelector):
   def select(self, user, item, demand):
     candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
@@ -212,13 +223,20 @@ class SimilarAspectVectorReviewSelector(SentenceSelector):
       opinionPositions.append(int(float(row['opinion_pos'])))
       aspectPositions.append(int(float(row['aspect_pos'])))
 
+    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
+    nSentences = len(selectedSentences)
+    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
+    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
+    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
+    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
+
     solveTime = time.time() - curTime
     return {
-      'selectedSentences': selectedSentences,
+      'selectedSentences': keepSentences,
       'selectedReviews': [selectedReview[2]],
-      'selectedAspects': selectedAspects,
-      'opinionPositions': opinionPositions,
-      'aspectPositions': aspectPositions,
+      'selectedAspects': keepAspects,
+      'opinionPositions': keepOpinionPositions,
+      'aspectPositions': keepAspectPositions,
       'solveTime': solveTime,
       'objectiveValue': None,
       'objectiveBound': None,
@@ -252,13 +270,20 @@ class SimilarUserTfIdfReviewSelector(SentenceSelector):
       opinionPositions.append(int(float(row['opinion_pos'])))
       aspectPositions.append(int(float(row['aspect_pos'])))
 
+    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
+    nSentences = len(selectedSentences)
+    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
+    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
+    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
+    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
+
     solveTime = time.time() - curTime
     return {
-      'selectedSentences': selectedSentences,
+      'selectedSentences': keepSentences,
       'selectedReviews': [selectedReviewID],
-      'selectedAspects': selectedAspects,
-      'opinionPositions': opinionPositions,
-      'aspectPositions': aspectPositions,
+      'selectedAspects': keepAspects,
+      'opinionPositions': keepOpinionPositions,
+      'aspectPositions': keepAspectPositions,
       'solveTime': solveTime,
       'objectiveValue': None,
       'objectiveBound': None,
@@ -285,13 +310,20 @@ class ComprehensiveReviewSelector(SentenceSelector):
       opinionPositions.append(int(float(row['opinion_pos'])))
       aspectPositions.append(int(float(row['aspect_pos'])))
 
+    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
+    nSentences = len(selectedSentences)
+    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
+    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
+    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
+    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
+
     solveTime = time.time() - curTime
     return {
-      'selectedSentences': selectedSentences,
+      'selectedSentences': keepSentences,
       'selectedReviews': [selectedReviewID],
-      'selectedAspects': selectedAspects,
-      'opinionPositions': opinionPositions,
-      'aspectPositions': aspectPositions,
+      'selectedAspects': keepAspects,
+      'opinionPositions': keepOpinionPositions,
+      'aspectPositions': keepAspectPositions,
       'solveTime': solveTime,
       'objectiveValue': None,
       'objectiveBound': None,
@@ -557,7 +589,9 @@ class GreedySentenceSelector(MIPSentenceSelector):
   def select(self, user, item, demand):
     candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
     companies, facilities, customers, costs, _ = self._preprocessing(user, item, candidates, simplifiedDemand)
+    print('Done preprocessing for user {} and item {}, n_review={}, n_sentence={}'.format(user, item, len(companies), len(facilities)))
     solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(companies, facilities, customers, costs, simplifiedDemand)
+    print('Done selecting sentences for user {} and item {}'.format(user, item))
     selectedAspects = [facilities[i].type for i in selectedFacilities]
 
     return {
