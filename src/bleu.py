@@ -112,4 +112,4 @@ def compute_bleu(reference_corpus, translation_corpus, max_order=4,
   return (bleu, precisions, geo_mean, bp, ratio, translation_length, reference_length)
 
 if __name__ == '__main__':
-  print(compute_bleu([['This is a example sentence'.split()]], ['This is a example sentence'.split()]))
+  print(compute_bleu([['This is a ground truth sentence'.split()]], ['This is a translation sentence'.split()]))

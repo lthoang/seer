@@ -21,6 +21,7 @@ import argparse
 import traceback
 import pandas as pd
 import numpy as np
+from numba import jit
 import multiprocessing as mp
 
 SENTENCE_SELECTION_OUTPUT_HEADER = [
@@ -70,7 +71,7 @@ def parse_arguments():
   parser.add_argument('-t', '--target', type=str, default=None, help='Custom target file')
   parser.add_argument('-c', '--candidates', type=str, default=None, help='Custom file contains review IDs for sentence selection')
   parser.add_argument('-o', '--out', type=str, default='dist', help='Ouput directory')
-  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank', 'review-selection-aspect-vector-efm', 'review-selection-aspect-vector-mter', 'review-selection-user-tf-idf', 'review-selection-comprehensive'])
+  parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter', 'greedy-local-efm', 'greedy-local-mter', 'greedy-no-aspect-efm', 'greedy-no-aspect-mter', 'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter', 'mip-efm', 'mip-mter', 'mip-efm-test', 'mip-mter-test', 'mip-no-aspect-efm', 'mip-no-aspect-mter', 'random', 'textrank'])
   parser.add_argument('-a', '--alpha', type=float, default=0.5, help='Trace off factor between open review cost and representative sentence cost')
   parser.add_argument('-efm', '--efm_dir', type=str, default='data/efm_result')
   parser.add_argument('-mter', '--mter_dir', type=str, default='data/mter_result')
@@ -183,147 +184,6 @@ class TextRankSentenceSelector(SentenceSelector):
       'selectedAspects': selectedAspects,
       'opinionPositions': opinionPositions,
       'aspectPositions': aspectPositions,
-      'solveTime': solveTime,
-      'objectiveValue': None,
-      'objectiveBound': None,
-      'objectiveGap': None,
-      'demand': simplifiedDemand,
-      'candidates': candidates
-    }
-
-def getMostRelevantSentences(sentences, aspects, demand):
-  demand2count = Counter(demand)
-  keepIds = list(range(len(aspects)))
-  for i in range(len(sentences)):
-    if aspects[i] not in demand2count:
-      keepIds.remove(i)
-  return keepIds
-
-class SimilarAspectVectorReviewSelector(SentenceSelector):
-  def select(self, user, item, demand):
-    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
-    curTime = time.time()
-    review_df = self.train[self.train['asin'] == item].groupby(['reviewerID', 'asin', 'reviewID'])['reviewerID', 'asin', 'reviewID'].nunique().drop(columns=['reviewerID', 'asin', 'reviewID']).reset_index()
-    maxSimilarityScore = -1
-    selectedReview = None
-    aspectVector = self.preference.getAspectVector((user, item)).reshape(-1,1)
-    for _, row in review_df.iterrows():
-      reviewAspectVector = self.preference.getAspectVector((row['reviewerID'], item)).reshape(-1,1)
-      similarity = cosine_similarity(aspectVector, reviewAspectVector).sum()
-      if similarity > maxSimilarityScore:
-        selectedReview = (row['reviewerID'], row['asin'], row['reviewID'])
-
-    selectedSentences = []
-    selectedAspects = []
-    opinionPositions = []
-    aspectPositions = []
-    for _, row in self.train[self.train['reviewID']==selectedReview[2]].iterrows():
-      selectedSentences.append(row['sentence'])
-      selectedAspects.append(row['aspect'])
-      opinionPositions.append(int(float(row['opinion_pos'])))
-      aspectPositions.append(int(float(row['aspect_pos'])))
-
-    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-    nSentences = len(selectedSentences)
-    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
-
-    solveTime = time.time() - curTime
-    return {
-      'selectedSentences': keepSentences,
-      'selectedReviews': [selectedReview[2]],
-      'selectedAspects': keepAspects,
-      'opinionPositions': keepOpinionPositions,
-      'aspectPositions': keepAspectPositions,
-      'solveTime': solveTime,
-      'objectiveValue': None,
-      'objectiveBound': None,
-      'objectiveGap': None,
-      'demand': simplifiedDemand,
-      'candidates': candidates
-    }
-
-class SimilarUserTfIdfReviewSelector(SentenceSelector):
-  def select(self, user, item, demand):
-    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
-    curTime = time.time()
-
-    review_df = self.train[self.train['asin'] == item].groupby(['reviewerID', 'asin', 'reviewID'])['reviewerID', 'asin', 'reviewID'].nunique().drop(columns=['reviewerID', 'asin', 'reviewID']).reset_index()
-    reviewers = [user]
-    reviewers += review_df['reviewerID'].tolist()
-    corpus = [' . '.join(self.train[self.train['reviewerID']==u]['sentence'].tolist()) for u in reviewers]
-    vectorizer = TfidfVectorizer()
-    X = vectorizer.fit_transform(corpus)
-    scores = cosine_similarity(X, X)[0][1:].tolist()
-    idx = scores.index(max(scores))
-    selectedReviewID = review_df.iloc[idx]['reviewID']
-
-    selectedSentences = []
-    selectedAspects = []
-    opinionPositions = []
-    aspectPositions = []
-    for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
-      selectedSentences.append(row['sentence'])
-      selectedAspects.append(row['aspect'])
-      opinionPositions.append(int(float(row['opinion_pos'])))
-      aspectPositions.append(int(float(row['aspect_pos'])))
-
-    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-    nSentences = len(selectedSentences)
-    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
-
-    solveTime = time.time() - curTime
-    return {
-      'selectedSentences': keepSentences,
-      'selectedReviews': [selectedReviewID],
-      'selectedAspects': keepAspects,
-      'opinionPositions': keepOpinionPositions,
-      'aspectPositions': keepAspectPositions,
-      'solveTime': solveTime,
-      'objectiveValue': None,
-      'objectiveBound': None,
-      'objectiveGap': None,
-      'demand': simplifiedDemand,
-      'candidates': candidates
-    }
-
-class ComprehensiveReviewSelector(SentenceSelector):
-  def select(self, user, item, demand):
-    candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
-    curTime = time.time()
-    temp = self.train[(self.train['asin']==item)].groupby(['reviewID'])['aspect'].apply(list).reset_index()
-    gtAspects = sum([[aspect for _ in range(count)] for aspect, count in demand.items()], [])
-    temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x)))/ len(gtAspects))
-    selectedReviewID = temp.sort_values(by=['coverage'], ascending=False)['reviewID'].tolist()[0]
-    selectedSentences = []
-    selectedAspects = []
-    opinionPositions = []
-    aspectPositions = []
-    for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
-      selectedSentences.append(row['sentence'])
-      selectedAspects.append(row['aspect'])
-      opinionPositions.append(int(float(row['opinion_pos'])))
-      aspectPositions.append(int(float(row['aspect_pos'])))
-
-    keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-    nSentences = len(selectedSentences)
-    keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-    keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-    keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-    keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
-
-    solveTime = time.time() - curTime
-    return {
-      'selectedSentences': keepSentences,
-      'selectedReviews': [selectedReviewID],
-      'selectedAspects': keepAspects,
-      'opinionPositions': keepOpinionPositions,
-      'aspectPositions': keepAspectPositions,
       'solveTime': solveTime,
       'objectiveValue': None,
       'objectiveBound': None,
@@ -668,19 +528,13 @@ def main(args):
     print(len(candidates), len(target))
     target = target[target['reviewID'].isin(candidates)]
 
-  target['gt Sentences'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['sentence'].apply(list))
+  target['gt sentences'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['sentence'].apply(list))
   target['aspects'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['aspect'].apply(list))
 
   if 'random' in args.strategy:
     selector = RandomSentenceSelector(train)
   if 'textrank' in args.strategy:
     selector = TextRankSentenceSelector(train)
-  elif 'review-selection-aspect-vector' in args.strategy:
-    selector = SimilarAspectVectorReviewSelector(train, preference)
-  elif 'review-selection-user-tf-idf' in args.strategy:
-    selector = SimilarUserTfIdfReviewSelector(train)
-  elif 'review-selection-comprehensive' in args.strategy:
-    selector = ComprehensiveReviewSelector(train)
   elif 'greedy' in args.strategy:
     if 'no-aspect' in args.strategy:
       selector = GreedyNoAspectSentenceSelector(train, preference, args.alpha, args.strategy)
@@ -694,7 +548,7 @@ def main(args):
   with open(os.path.join(args.out, SENTENCE_SELECTION_OUTPUT_FILENAME), 'w') as f:
     writer = csv.DictWriter(f, fieldnames=SENTENCE_SELECTION_OUTPUT_HEADER)
     writer.writeheader()
-    for user, item, reviewID, aspects, gtSentences in tqdm(zip(target['reviewerID'], target['asin'], target['reviewID'], target['aspects'], target['gt Sentences'])):
+    for user, item, reviewID, aspects, gtSentences in tqdm(zip(target['reviewerID'], target['asin'], target['reviewID'], target['aspects'], target['gt sentences'])):
       try:
         startTime = time.time()
         demand = Counter(aspects)
@@ -743,7 +597,7 @@ def main(args):
           'objective gap': result['objectiveGap']
         }
 
-        record.update(rouge(gtSentences, selectedSentences))
+        record.update(rouge([selectedSentences], [gtSentences]))
         writer.writerow(record)
         print('Done export for user %s item %s' % (user, item), 'result', record)
       except Exception:

@@ -53,7 +53,6 @@ def get_matrices(path, user2index, item2index, aspect2index, N=5):
         if aspect not in aspects_count_by_user[user_id]:
           aspects_count_by_user[user_id][aspect] = 0
         aspects_count_by_user[user_id][aspect] += count
-
         if item_id not in aspects_sentiment_by_item:
           aspects_sentiment_by_item[item_id] = {}
         if aspect not in aspects_sentiment_by_item[item_id]:
@@ -146,7 +145,7 @@ def get_predicted_ranking_scores(U1, U2, V, H1, H2, N, k=30, ranking_coefficient
   return predicted_ranking_score
 
 class EFMEvaluator():
-  def __init__(self, index_path='./data', efm_path='./data/efm_exported_result'):
+  def __init__(self, index_path='./data', efm_path='./data/efm_exported_result', N=5):
     self.user2index = load_dict(os.path.join(index_path, USER_DICT_FILENAME))
     self.item2index = load_dict(os.path.join(index_path, ITEM_DICT_FILENAME))
     self.aspect2index = load_dict(os.path.join(index_path, ASPECT_DICT_FILENAME))
@@ -157,6 +156,7 @@ class EFMEvaluator():
     self.H1 = load_dense_matrix(os.path.join(efm_path, 'H1'))
     self.H2 = load_dense_matrix(os.path.join(efm_path, 'H2'))
     self.V = load_dense_matrix(os.path.join(efm_path, 'V'))
+    self.N = N
     self.estimatedX = self.getEstimatedX()
     self.estimatedY = self.getEstimatedY()
 
@@ -183,6 +183,17 @@ class EFMEvaluator():
     aspect = key[1][0:key[1].index('/')] if '/' in key[1] else key[1]
     aspectId = self.aspect2index[aspect]
     return self.estimatedY[itemId, aspectId]
+
+  def getPredictedRatings(self):
+    return self.U1.dot(self.U2.T) + self.H1.dot(self.H2.T)
+
+  def getRankingScores(self, ranking_coefficient=0.85, n_top_features=10):
+    X_ = self.getEstimatedX()
+    Y_ = self.getEstimatedY()
+    A_ = self.getPredictedRatings()
+    row_idx = X_.argsort()[:, -n_top_features:]
+    R_ = (ranking_coefficient / (n_top_features * self.N)) * np.array([X_[np.arange(X_.shape[0])[:, None], row_idx][idx].dot(Y_[np.arange(Y_.shape[0])[:, None], row_idx[idx]].T) for idx in range(X_.shape[0])]) + (1 - ranking_coefficient) * A_
+    return R_
 
 def main(args):
   if not os.path.exists(args.out):

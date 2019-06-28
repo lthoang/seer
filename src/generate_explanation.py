@@ -220,7 +220,7 @@ def main(args):
         record['bleu_full'] = bleuScore
         record['n_gt_sentences'] = len(row['gt sentences'].split('.'))
         record['n_selected_sentences'] = len(explanation.split('.'))
-        record.update(rouge(row['gt sentences'], explanation))
+        record.update(rouge([explanation], [row['gt sentences']]))
         writer.writerow(record)
         print('Done generate explanation for user %s item %s' % (row['user'], row['item']), 'result:', record)
       except Exception:
