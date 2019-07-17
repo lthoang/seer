@@ -153,7 +153,7 @@ class TextCompletionModel():
     aspectPosition = int(float(aspectPosition))
     opinionPosition = int(float(opinionPosition))
     aspect = sentence[aspectPosition]
-    aspectIndex = self.model_reader.aspect2index[aspect] if aspect in self.model_reader.aspect2index else self.model_reader.aspect2index['<UNK>']
+    aspectIndex = self.model_reader.aspect2index.get(aspect, '<UNK>')
     aspect1hot = to_one_hot(aspectIndex, self.n_aspect)
     key = (user, item, aspect)
     score = self.preference.getAspectScore(key)
