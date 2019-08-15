@@ -1,9 +1,14 @@
 .vscode
 .ipynb_checkpoints
+
 dist
 build
+*.egg-info/
+.installed.cfg
+*.egg
+
 __pycache__
 result
 test
 draft.py
-etc/*
+experiment

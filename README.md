@@ -1,4 +1,4 @@
-# Explainable Recommendation
+# Synthesizing Explanation for Explainable Recommendation
 
 ## Requirements
 
