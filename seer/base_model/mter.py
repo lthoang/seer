@@ -1,7 +1,7 @@
 from ..utils import *
 from ..common.defs import *
-import argparse
 from ..common.random_seed import set_random_seed
+import argparse
 import autograd.numpy as np
 from autograd import grad
 import random

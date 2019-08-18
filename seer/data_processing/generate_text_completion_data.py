@@ -7,8 +7,8 @@ import multiprocessing as mp
 from tqdm import tqdm
 from ..utils.util import *
 from ..common.defs import *
-from efm import EFMEvaluator
-from mter import MTERReader
+from ..base_model.efm import EFMReader
+from ..base_model.mter import MTERReader
 
 
 def parse_args():
@@ -26,7 +26,7 @@ def parse_args():
 def export_text_completion_data(profile, efm, mter, path):
     df = profile
     df['uif'] = df[['reviewerID', 'asin', 'aspect']].apply(tuple, axis=1)
-    df['aspect_score_efm'] = df['uif'].map(efm.get_aspect_score)
+    df['aspect_score_efm'] = df.apply(lambda row: efm.get_aspect_score(row['reviewerID'], row['asin'], row['aspect']), axis=1)
     df['aspect_score_mter'] = df['uif'].map(mter.get_aspect_score)
     df = df.drop(columns=['uif'])
     df.to_csv(path, index=False)
@@ -46,7 +46,7 @@ def main(args):
     # keep only opinions appear in training data
     test = test[test['opinion'].isin(list(train['opinion']))]
 
-    efm = EFMEvaluator(args.indir, args.efm_dir)
+    efm = EFMReader(args.efm_dir)
     mter = MTERReader(args.indir, args.mter_dir)
     mp.Process(target=export_text_completion_data, args=(
         train, efm, mter, os.path.join(args.out, TRAIN_FILENAME))).start()
