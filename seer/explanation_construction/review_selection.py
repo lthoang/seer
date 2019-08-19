@@ -20,7 +20,7 @@ import numpy as np
 EXPLANATION_OUTPUT_HEADER = [
     'user',
     'item',
-    'reviewID',
+    'id',
     'gt sentences',
     'selected sentences',
     'explanation',
@@ -89,15 +89,15 @@ class ComprehensiveReviewSelector(SentenceSelector):
     def select(self, user, item, demand):
         candidates, simplifiedDemand = self._getCandidatesForDemand(user, item, demand)
         curTime = time.time()
-        temp = self.train[(self.train['asin']==item)].groupby(['reviewID'])['aspect'].apply(list).reset_index()
+        temp = self.train[(self.train['asin']==item)].groupby(['id'])['aspect'].apply(list).reset_index()
         gtAspects = sum([[aspect for _ in range(count)] for aspect, count in demand.items()], [])
         temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x)))/ len(gtAspects))
-        selectedReviewID = temp.sort_values(by=['coverage'], ascending=False)['reviewID'].tolist()[0]
+        selectedReviewID = temp.sort_values(by=['coverage'], ascending=False)['id'].tolist()[0]
         selectedSentences = []
         selectedAspects = []
         opinionPositions = []
         aspectPositions = []
-        for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
+        for _, row in self.train[self.train['id']==selectedReviewID].iterrows():
             selectedSentences.append(row['sentence'])
             selectedAspects.append(row['aspect'])
             opinionPositions.append(int(float(row['opinion_pos'])))
@@ -143,9 +143,9 @@ class CharacteristicReviewSelector(SentenceSelector):
                         opinionVector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
                 selectedReviewID = None
                 minDistance = 1e8
-                for reviewID in temp['reviewID'].unique():
+                for reviewID in temp['id'].unique():
                         reviewOpinionVector = np.zeros(2 * len(aspects))
-                        review = temp[temp['reviewID']==reviewID]
+                        review = temp[temp['id']==reviewID]
                         reviewAspectCount = Counter(review['aspect'])
                         reviewPositiveAspectCount = Counter(review[review['sentiment'] > 0]['aspect'])
                         reviewNegativeAspectCount = Counter(review[review['sentiment'] < 0]['aspect'])
@@ -162,7 +162,7 @@ class CharacteristicReviewSelector(SentenceSelector):
                 opinionPositions = []
                 aspectPositions = []
 
-                for _, row in temp[temp['reviewID']==selectedReviewID].iterrows():
+                for _, row in temp[temp['id']==selectedReviewID].iterrows():
                         selectedSentences.append(row['sentence'])
                         selectedAspects.append(row['aspect'])
                         opinionPositions.append(int(float(row['opinion_pos'])))
@@ -206,9 +206,9 @@ class ComprehensiveCharacteristicReviewSelector(SentenceSelector):
                         opinionVector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
                 selectedReviewID = None
                 minDistance = 1e8
-                for reviewID in temp['reviewID'].unique():
+                for reviewID in temp['id'].unique():
                         reviewOpinionVector = np.zeros(2 * len(aspects))
-                        review = temp[temp['reviewID']==reviewID]
+                        review = temp[temp['id']==reviewID]
                         reviewAspectCount = Counter(review['aspect'])
                         reviewPositiveAspectCount = Counter(review[review['sentiment'] > 0]['aspect'])
                         reviewNegativeAspectCount = Counter(review[review['sentiment'] < 0]['aspect'])
@@ -225,7 +225,7 @@ class ComprehensiveCharacteristicReviewSelector(SentenceSelector):
                 opinionPositions = []
                 aspectPositions = []
 
-                for _, row in self.train[self.train['reviewID']==selectedReviewID].iterrows():
+                for _, row in self.train[self.train['id']==selectedReviewID].iterrows():
                         selectedSentences.append(row['sentence'])
                         selectedAspects.append(row['aspect'])
                         opinionPositions.append(int(float(row['opinion_pos'])))
@@ -258,23 +258,23 @@ def main(args):
 
         train = pd.read_csv(os.path.join(args.indir, SPLITTED_TRAIN_FILE)) # this file contains extracted sentiment for each sentence (+1/-1)
         train = train.reset_index()
-        train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
-        train['instance'] = train['reviewID'].map(str) + '-' + train['sentence'].map(str)
+        train['id'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
+        train['instance'] = train['id'].map(str) + '-' + train['sentence'].map(str)
         train.drop_duplicates('instance', inplace=True)
         targetdf = pd.read_csv(os.path.join(args.indir, TEST_FILENAME))
-        targetdf['reviewID'] = targetdf['reviewerID'].map(str) + '-' + targetdf['asin'].map(str)
-        targetdf['instance'] = targetdf['reviewID'].map(str) + '-' + targetdf['sentence'].map(str)
+        targetdf['id'] = targetdf['reviewerID'].map(str) + '-' + targetdf['asin'].map(str)
+        targetdf['instance'] = targetdf['id'].map(str) + '-' + targetdf['sentence'].map(str)
         targetdf.drop_duplicates('instance', inplace=True)
-        target = targetdf.groupby(['reviewerID', 'asin', 'reviewID'])['reviewerID', 'asin', 'reviewID'].nunique().drop(columns=['reviewerID', 'asin', 'reviewID']).reset_index()
+        target = targetdf.groupby(['reviewerID', 'asin', 'id'])['reviewerID', 'asin', 'id'].nunique().drop(columns=['reviewerID', 'asin', 'id']).reset_index()
 
         if args.candidates and os.path.exists(args.candidates):
                 df = pd.read_csv(args.candidates)
-                candidates = df['reviewID'].tolist()
+                candidates = df['id'].tolist()
                 print(len(candidates), len(target))
-                target = target[target['reviewID'].isin(candidates)]
+                target = target[target['id'].isin(candidates)]
 
-        target['gt sentences'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['sentence'].apply(list))
-        target['aspects'] = target['reviewID'].map(targetdf.groupby(['reviewID'])['aspect'].apply(list))
+        target['gt sentences'] = target['id'].map(targetdf.groupby(['id'])['sentence'].apply(list))
+        target['aspects'] = target['id'].map(targetdf.groupby(['id'])['aspect'].apply(list))
 
         if 'comprehensive-characteristic' in args.strategy:
                 selector = ComprehensiveCharacteristicReviewSelector(train)
@@ -286,7 +286,7 @@ def main(args):
         with open(os.path.join(args.out, EXPLANATION_OUTPUT_FILENAME), 'w') as f:
                 writer = csv.DictWriter(f, fieldnames=EXPLANATION_OUTPUT_HEADER)
                 writer.writeheader()
-                for user, item, reviewID, aspects, gtSentences in tqdm(zip(target['reviewerID'], target['asin'], target['reviewID'], target['aspects'], target['gt sentences'])):
+                for user, item, reviewID, aspects, gtSentences in tqdm(zip(target['reviewerID'], target['asin'], target['id'], target['aspects'], target['gt sentences'])):
                         try:
                                 startTime = time.time()
                                 demand = Counter(aspects)
@@ -302,13 +302,13 @@ def main(args):
                                 bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], 4, True)
                                 candidateSentences = result['candidates']
                                 nSentences = len(candidateSentences)
-                                nReviews = len(set(candidateSentences['reviewID']))
+                                nReviews = len(set(candidateSentences['id']))
 
                                 totalTime = time.time() - startTime
                                 record = {
                                         'user': user,
                                         'item': item,
-                                        'reviewID': reviewID,
+                                        'id': reviewID,
                                         'gt sentences': gtSentences,
                                         'selected sentences': selectedSentences,
                                         'explanation': selectedSentences,

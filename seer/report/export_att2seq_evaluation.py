@@ -29,13 +29,13 @@ def main(args):
   df = pd.read_csv(args.input, header=None, sep='\t')
   df = df.rename({args.user_column:'user', args.item_column: 'item', args.explanation_column: 'explanation'}, axis=1)
   df = df[['user', 'item', 'explanation']]
-  df['reviewID'] = df['user'].map(str) + '-' + df['item'].map(str)
+  df['id'] = df['user'].map(str) + '-' + df['item'].map(str)
   test = pd.read_csv(args.target)
-  test['reviewID'] = test['reviewerID'].map(str) + '-' + test['asin'].map(str)
-  test['instance'] = test['reviewID'].map(str) + '-' + test['sentence'].map(str)
+  test['id'] = test['reviewerID'].map(str) + '-' + test['asin'].map(str)
+  test['instance'] = test['id'].map(str) + '-' + test['sentence'].map(str)
   test.drop_duplicates('instance', inplace=True)
-  df['gt sentences'] = df['reviewID'].map(test.groupby(['reviewID'])['sentence'].apply(lambda x: ' . '.join(x)))
-  df['gt aspects'] = df['reviewID'].map(test.groupby(['reviewID'])['aspect'].apply(list))
+  df['gt sentences'] = df['id'].map(test.groupby(['id'])['sentence'].apply(lambda x: ' . '.join(x)))
+  df['gt aspects'] = df['id'].map(test.groupby(['id'])['aspect'].apply(list))
   df['unique aspects'] = df['gt aspects'].apply(lambda x: list(set(x)))
   df['aspects'] = df.apply(lambda row: sum([[aspect for _ in range(str(row['explanation']).split().count(aspect))] for aspect in row['unique aspects']], []), axis=1)
   df['coverage'] = df.apply(lambda row: len(lcs(sorted(row['gt aspects']), sorted(row['aspects']))) / len(row['gt aspects']) if len(row['gt aspects']) > 0 else 0.0, axis=1)
@@ -45,7 +45,7 @@ def main(args):
     for _, row in tqdm(df.iterrows()):
       try:
         explanation = ' . '.join([sentence for sentence in row['explanation'].split('.') if len(sentence) > 0])
-        record = {'user': row['user'], 'item': row['item'], 'reviewID': row['reviewID'], 'gt sentences': row['gt sentences'], 'explanation': explanation}
+        record = {'user': row['user'], 'item': row['item'], 'id': row['id'], 'gt sentences': row['gt sentences'], 'explanation': explanation}
 
         gtCoherenceJaccard = pairs_coherence(row['gt sentences'].split('.'), sim_type='jaccard')
         explanationCoherenceJaccard = pairs_coherence(explanation.split('.'), sim_type='jaccard')

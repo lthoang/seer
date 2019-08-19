@@ -1,7 +1,7 @@
 from util import *
 from ..common.defs import *
 from bleu import compute_bleu
-from rouge import rouge
+from ..metrics.rouge import rouge
 from efm import EFMEvaluator
 from mter import MTERReader
 from metrics import pairs_coherence
@@ -21,7 +21,7 @@ import traceback
 EXPLANATION_OUTPUT_HEADER = [
   'user',
   'item',
-  'reviewID',
+  'id',
   'gt sentences',
   'selected sentences',
   'explanation',
@@ -194,8 +194,8 @@ def main(args):
   elif 'mter' == args.strategy:
     train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
     train = train.reset_index()
-    train['reviewID'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str) + '-' + train['unixReviewTime'].map(str)
-    train['instance'] = train['reviewID'].map(str) + '-' + train['sentence'].map(str)
+    train['id'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str)
+    train['instance'] = train['id'].map(str) + '-' + train['sentence'].map(str)
     train.drop_duplicates('instance', inplace=True)
     generator = MTERExplanationGenerator(train, target, preference)
 
