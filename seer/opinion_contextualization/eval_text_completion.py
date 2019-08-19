@@ -1,9 +1,9 @@
-from .defs import *
-from .util import *
+from ..common.defs import *
+from ..utils.util import *
 from tqdm import tqdm
 from chainer.backends import cuda
 from .model_reader import ModelReader
-from .common.random_seed import set_random_seed
+from ..common.random_seed import set_random_seed
 from .data_loader import DataLoader
 from .data_iterator import DataIterator
 from nltk.corpus import wordnet as wn
@@ -12,7 +12,7 @@ from functools import partial
 from cachetools import cached
 from cachetools.keys import hashkey
 from sklearn.metrics.pairwise import cosine_similarity
-import .metrics.metrics
+from ..metrics import metrics
 import os
 import argparse
 import csv
