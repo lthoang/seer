@@ -1,4 +1,4 @@
-from ..utils.util import *
+from ..utils import *
 from ..common.defs import *
 from ..metrics.bleu import compute_bleu
 from ..metrics.rouge import rouge

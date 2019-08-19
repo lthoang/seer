@@ -4,7 +4,7 @@ import csv
 import argparse
 import pandas as pd
 from tqdm import tqdm
-from ..utils.util import readline, readline_gzip, parse_sentence
+from ..utils import readline, readline_gzip, parse_sentence
 from collections import Counter
 
 POS_PROFILE_DUMP_FILENAME = 'profile.pos.dump.csv'

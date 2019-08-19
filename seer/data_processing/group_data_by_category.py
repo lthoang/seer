@@ -4,7 +4,7 @@ import pandas as pd
 from tqdm import tqdm
 import ast
 import json
-from ..utils.util import *
+from ..utils import *
 from ..common.defs import *
 
 VALID_CHARS_FILENAME = '-_.() abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'

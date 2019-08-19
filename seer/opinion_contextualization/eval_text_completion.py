@@ -1,5 +1,5 @@
 from ..common.defs import *
-from ..utils.util import *
+from ..utils import *
 from tqdm import tqdm
 from chainer.backends import cuda
 from .model_reader import ModelReader
@@ -8,7 +8,6 @@ from .data_loader import DataLoader
 from .data_iterator import DataIterator
 from nltk.corpus import wordnet as wn
 from itertools import chain
-from functools import partial
 from cachetools import cached
 from cachetools.keys import hashkey
 from sklearn.metrics.pairwise import cosine_similarity
@@ -23,20 +22,25 @@ import pandas as pd
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        '-i', '--input', default='data/test.csv', help='Input data file')
+    parser.add_argument('-i', '--input',
+                        default='data/test.csv', help='Input data file')
     parser.add_argument('-g', '--gpu', default=-1,
                         type=int, help='GPU device ID')
-    parser.add_argument(
-        '-m', '--model', default='result/model.params', help='Model info filename')
+    parser.add_argument('-m', '--model',
+                        default='result/model.params', help='Model info filename')
     parser.add_argument('-o', '--out', default='result',
                         help='Output result directory')
     parser.add_argument('-b', '--batchsize', type=int, default=100,
                         help='Number of examples in each mini-batch')
     parser.add_argument('-k', '--top_k', default=100, type=int)
     parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
-    parser.add_argument('-s', '--strategy', default='word', choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym', 'word-expand', 'synonym-expand',
-                                                                     'aspect-opinion-expand', 'aspect-opinion-synonym-expand', 'aspect-opinion-expand-within-opinions', 'aspect-opinion-synonym-expand-within-opinions'])
+    parser.add_argument('-s', '--strategy',
+                        default='word',
+                        choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym',
+                                 'word-expand', 'synonym-expand',
+                                 'aspect-opinion-expand', 'aspect-opinion-synonym-expand',
+                                 'aspect-opinion-expand-within-opinions',
+                                 'aspect-opinion-synonym-expand-within-opinions'])
     parser.add_argument('-ek', '--expand_top_k', type=int, default=5)
     parser.add_argument('-rs', '--random_seed', type=int,
                         default=None, help='Random seed value')
@@ -82,8 +86,6 @@ def paramskey(*args, env={}, **kwargs):
     key = str(tuple(key) + tuple(sorted(env.items())))
     return key
 
-# @cached(cache={}, key=paramskey)
-
 
 def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):
     word_index = word2index[word] if word in word2index else word2index['<UNK>']
@@ -97,8 +99,6 @@ def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):
         if len(similarWords) == top_k:
             break
     return similarWords
-
-# @cached(cache={}, key=paramskey)
 
 
 def getCandidates(aspect, model_reader, strategy, top_k):
@@ -143,8 +143,6 @@ def getCandidatesByAspect(model_reader, strategy, expand_top_k):
             w, model_reader, strategy, expand_top_k) for w in aspects if w in word2index}
     return candidates
 
-# @cached(cache={}, key=paramskey)
-
 
 def getTargetWords(targetWord, strategy):
     targetWords = [targetWord]
@@ -152,8 +150,6 @@ def getTargetWords(targetWord, strategy):
         targetWords += list(set(list(chain.from_iterable(
             [w.lemma_names() for w in wn.synsets(targetWord)]))))
     return targetWords
-
-# @cached(cache={}, key=paramskey)
 
 
 def getTargetWordIds(targetWord, strategy, word2index):
@@ -167,7 +163,7 @@ def getTargets(model_reader, strategy):
     return {word2index[targetWord]: getTargetWordIds(targetWord, strategy, word2index) for targetWord in opinions}
 
 
-def test(batch, model_reader, candidates, targets, top_k, gpu):
+def rank(batch, model_reader, candidates, targets, top_k, gpu):
     xp = cuda.cupy if gpu >= 0 else np
     sentences = batch['sentences']
     positions = batch['opinions_pos']
@@ -200,7 +196,7 @@ def test(batch, model_reader, candidates, targets, top_k, gpu):
     return rankings
 
 
-def main(args):
+def evaluate(args):
     if not os.path.exists(args.out):
         os.makedirs(args.out)
     if args.gpu >= 0:
@@ -232,7 +228,7 @@ def main(args):
     try:
         while True:
             next_batch = data_iter.next()
-            rankings += test(next_batch, model_reader,
+            rankings += rank(next_batch, model_reader,
                              candidates, targets, top_k, args.gpu)
             pbar.set_description('Testing, mrr=%s' % str(
                 metrics.mean_reciprocal_rank(rankings)))
@@ -252,4 +248,4 @@ def main(args):
 
 
 if __name__ == '__main__':
-    main(parse_arguments())
+    evaluate(parse_arguments())

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import multiprocessing as mp
 from tqdm import tqdm
-from util import *
+from ..utils import *
 from ..common.defs import *
 from efm import EFMEvaluator, get_matrices
 from mter import MTERReader

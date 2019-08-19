@@ -15,9 +15,10 @@ import chainer
 from chainer.optimizer_hooks import GradientClipping
 from chainer.training import extensions, triggers, Trainer
 from chainer.backends import cuda
-from chainer import reporter, iterators, optimizers, serializers, training
+from chainer import reporter, training
 from .model_reader import ModelReader
-from .data_iterator import *
+from .data_iterator import (SentenceIterator, SentenceDynamicIterator,
+                            SentimentSentenceIterator, SentimentSentenceDynamicIterator)
 from .data_loader import DataLoader
 from ..data_processing.data_preparation import read_and_trim_vocab, get_aspect_opinions
 from ..common.random_seed import set_random_seed

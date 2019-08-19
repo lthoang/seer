@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import multiprocessing as mp
 from tqdm import tqdm
-from ..utils.util import *
+from ..utils import *
 from ..common.defs import *
 from ..base_model.efm import EFMReader
 from ..base_model.mter import MTERReader
