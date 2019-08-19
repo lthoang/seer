@@ -35,9 +35,6 @@ def rouge_score(sentences, gt_sentences):
 
 
 def evaluate(args):
-    if not os.path.exists(args.out):
-        os.makedirs(args.out)
-
     print('read data')
     gt = pd.read_csv(args.ground_truth)
     gt = add_id_column(gt)

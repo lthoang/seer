@@ -33,15 +33,15 @@ def parse_arguments():
     parser.add_argument('-c', '--candidates', type=str, default=None,
                         help='Custom file contains review IDs for sentence selection')
     parser.add_argument('-o', '--out', type=str,
-                        default='dist', help='Ouput file path')
-    parser.add_argument('-s', '--strategy', default='mip-mter', choices=['greedy-efm', 'greedy-mter',
-                                                                         'greedy-local-efm', 'greedy-local-mter',
-                                                                         'greedy-no-aspect-efm', 'greedy-no-aspect-mter',
-                                                                         'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
-                                                                         'mip-efm', 'mip-mter',
-                                                                         'mip-efm-test', 'mip-mter-test',
-                                                                         'mip-no-aspect-efm', 'mip-no-aspect-mter',
-                                                                         'random', 'textrank'])
+                        default='dist/selected.csv', help='Ouput file path')
+    parser.add_argument('-s', '--strategy', choices=['greedy-efm', 'greedy-mter',
+                                                     'greedy-local-efm', 'greedy-local-mter',
+                                                     'greedy-no-aspect-efm', 'greedy-no-aspect-mter',
+                                                     'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
+                                                     'mip-efm', 'mip-mter',
+                                                     'mip-efm-test', 'mip-mter-test',
+                                                     'mip-no-aspect-efm', 'mip-no-aspect-mter',
+                                                     'random', 'textrank'])
     parser.add_argument('-a', '--alpha', type=float, default=0.5,
                         help='Trace off factor between open review cost and representative sentence cost')
     parser.add_argument('-efm', '--efm_dir', type=str,
@@ -76,8 +76,6 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
 
 
 def select_sentences(args):
-    if not os.path.exists(args.out):
-        os.makedirs(args.out)
     if args.random_seed:
         set_random_seed(args.random_seed)
 
