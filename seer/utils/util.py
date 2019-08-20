@@ -284,3 +284,9 @@ def string2array(x):
     if len(x.split(';')) > 1:
         return [[j for j in i.split(',')] for i in x.split(';')]
     return [i for i in x.split(',')]
+
+
+def substitute_word(sentence, new_word, position):
+    sentence = sentence.split()
+    sentence[position] = new_word
+    return ' '.join(sentence)
