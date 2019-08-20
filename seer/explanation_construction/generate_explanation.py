@@ -138,8 +138,8 @@ class MTERExplanationGenerator():
     return ' . '.join(explanation), coveredAspects
 
 class TextCompletionModel():
-  def __init__(self, modelPath, preference):
-    self.model_reader = ModelReader(modelPath, -1)
+  def __init__(self, model_path, preference):
+    self.model_reader = ModelReader(model_path, -1)
     assert self.model_reader.params['model_type'] in ['asc2v', 'asc2v-mter']
     self.candidates = [self.model_reader.word2index[w] for w in self.model_reader.opinion2index.keys() if w in self.model_reader.word2index and w != '<UNK>']
     self.w_candidates = self.model_reader.w[self.candidates]

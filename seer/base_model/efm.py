@@ -53,8 +53,8 @@ class EFMReader:
         iid = self.iid_map.get(raw_iid)
         aspect_id = self.aspect_id_map.get(aspect)
         if uid is None or iid is None or aspect_id is None:
-            warnings.warn('Aspect sentiment score is not available for \
-                user=[%s], item=[%s], aspect=[%s], this function will return 0.0' % (raw_uid, raw_iid, aspect))
+            warnings.warn('Aspect sentiment score is not available for' +
+                          'user=[%s], item=[%s], aspect=[%s], this function will return 0.0' % (raw_uid, raw_iid, aspect))
             return 0.0
         return self.U1[uid, :].dot(self.V[aspect_id, :]) * self.U2[iid, :].dot(self.V[aspect_id, :])
 

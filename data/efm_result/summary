@@ -1,4 +1,0 @@
-n_test_read,n_test_predicted,rmse
-0,0,nan
-
-#	src/efm.py -o data/efm_result
