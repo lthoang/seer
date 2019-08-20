@@ -80,7 +80,7 @@ def select_sentences(args):
         set_random_seed(args.random_seed)
 
     if 'mter' in args.strategy:
-        preference = MTERReader(args.indir, args.mter_dir)
+        preference = MTERReader(args.mter_dir)
     elif 'efm' in args.strategy:
         preference = EFMReader(args.efm_dir)
 

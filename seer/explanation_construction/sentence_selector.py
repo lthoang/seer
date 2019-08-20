@@ -169,12 +169,12 @@ class MIPSentenceSelector(SentenceSelector):
         costs = self._getCosts(facilities)
         # get companies
         companies = []
-        aspectVector = self.preference.get_aspect_vector(
+        aspect_vector = self.preference.get_aspect_vector(
             (user, item)).reshape(1, -1)
         for reviewID, user, item in reviews:
             reviewAspectVector = self.preference.get_aspect_vector(
                 (user, item)).reshape(1, -1)
-            score = (1 + cosine_similarity(aspectVector,
+            score = (1 + cosine_similarity(aspect_vector,
                                            reviewAspectVector).sum()) / 2
             cost = abs(1 - score)
             companies.append(Company(reviewID, cost, None))

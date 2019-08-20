@@ -137,23 +137,23 @@ class CharacteristicReviewSelector(SentenceSelector):
                 positiveAspectCount = Counter(temp[temp['sentiment'] > 0]['aspect'])
                 negativeAspectCount = Counter(temp[temp['sentiment'] < 0]['aspect'])
 
-                opinionVector = np.zeros(2 * len(aspects))
+                opinion_vector = np.zeros(2 * len(aspects))
                 for i in range(len(aspects)):
-                        opinionVector[2 * i] = positiveAspectCount[aspects[i]] / aspectCounts[aspects[i]]
-                        opinionVector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
+                        opinion_vector[2 * i] = positiveAspectCount[aspects[i]] / aspectCounts[aspects[i]]
+                        opinion_vector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
                 selectedReviewID = None
                 minDistance = 1e8
                 for reviewID in temp['id'].unique():
-                        reviewOpinionVector = np.zeros(2 * len(aspects))
+                        reviewopinion_vector = np.zeros(2 * len(aspects))
                         review = temp[temp['id']==reviewID]
                         reviewAspectCount = Counter(review['aspect'])
                         reviewPositiveAspectCount = Counter(review[review['sentiment'] > 0]['aspect'])
                         reviewNegativeAspectCount = Counter(review[review['sentiment'] < 0]['aspect'])
                         for aspect, count in reviewPositiveAspectCount.items():
-                                reviewOpinionVector[2 * aspects.index(aspect)] = count / reviewAspectCount[aspect]
+                                reviewopinion_vector[2 * aspects.index(aspect)] = count / reviewAspectCount[aspect]
                         for aspect, count in reviewNegativeAspectCount.items():
-                                reviewOpinionVector[2 * aspects.index(aspect) + 1] = count / reviewAspectCount[aspect]
-                        distance = sum((reviewOpinionVector - opinionVector) ** 2)
+                                reviewopinion_vector[2 * aspects.index(aspect) + 1] = count / reviewAspectCount[aspect]
+                        distance = sum((reviewopinion_vector - opinion_vector) ** 2)
                         if distance < minDistance:
                                 selectedReviewID = reviewID
 
@@ -200,23 +200,23 @@ class ComprehensiveCharacteristicReviewSelector(SentenceSelector):
                 positiveAspectCount = Counter(temp[temp['sentiment'] > 0]['aspect'])
                 negativeAspectCount = Counter(temp[temp['sentiment'] < 0]['aspect'])
 
-                opinionVector = np.zeros(2 * len(aspects))
+                opinion_vector = np.zeros(2 * len(aspects))
                 for i in range(len(aspects)):
-                        opinionVector[2 * i] = positiveAspectCount[aspects[i]] / aspectCounts[aspects[i]]
-                        opinionVector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
+                        opinion_vector[2 * i] = positiveAspectCount[aspects[i]] / aspectCounts[aspects[i]]
+                        opinion_vector[2 * i + 1] = negativeAspectCount[aspects[i]] / aspectCounts[aspects[i]]
                 selectedReviewID = None
                 minDistance = 1e8
                 for reviewID in temp['id'].unique():
-                        reviewOpinionVector = np.zeros(2 * len(aspects))
+                        reviewopinion_vector = np.zeros(2 * len(aspects))
                         review = temp[temp['id']==reviewID]
                         reviewAspectCount = Counter(review['aspect'])
                         reviewPositiveAspectCount = Counter(review[review['sentiment'] > 0]['aspect'])
                         reviewNegativeAspectCount = Counter(review[review['sentiment'] < 0]['aspect'])
                         for aspect, count in reviewPositiveAspectCount.items():
-                                reviewOpinionVector[2 * aspects.index(aspect)] = count / reviewAspectCount[aspect]
+                                reviewopinion_vector[2 * aspects.index(aspect)] = count / reviewAspectCount[aspect]
                         for aspect, count in reviewNegativeAspectCount.items():
-                                reviewOpinionVector[2 * aspects.index(aspect) + 1] = count / reviewAspectCount[aspect]
-                        distance = sum((reviewOpinionVector - opinionVector) ** 2)
+                                reviewopinion_vector[2 * aspects.index(aspect) + 1] = count / reviewAspectCount[aspect]
+                        distance = sum((reviewopinion_vector - opinion_vector) ** 2)
                         if distance < minDistance:
                                 selectedReviewID = reviewID
 

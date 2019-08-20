@@ -339,34 +339,34 @@ class MTER():
 
 
 class MTERReader():
-    def __init__(self, index_path='./data', mter_path='./data/mter_result', case=5):
+    def __init__(self, input_path='./data/mter_result', case=5):
         self.user2index = load_dict(
-            os.path.join(index_path, USER_DICT_FILENAME))
+            os.path.join(input_path, USER_DICT_FILENAME))
         self.item2index = load_dict(
-            os.path.join(index_path, ITEM_DICT_FILENAME))
+            os.path.join(input_path, ITEM_DICT_FILENAME))
         self.aspect2index = load_dict(
-            os.path.join(index_path, ASPECT_DICT_FILENAME))
+            os.path.join(input_path, ASPECT_DICT_FILENAME))
         self.index2aspect = {v: k for k, v in self.aspect2index.items()}
         self.opinion2index = load_dict(
-            os.path.join(index_path, OPINION_DICT_FILENAME))
+            os.path.join(input_path, OPINION_DICT_FILENAME))
         self.index2opinion = {v: k for k, v in self.opinion2index.items()}
         self.F_num = max(self.aspect2index.values()) + 1
-        self.G1 = load_dense_tensor(os.path.join(mter_path, 'G1'))
-        self.G2 = load_dense_tensor(os.path.join(mter_path, 'G2'))
-        self.G3 = load_dense_tensor(os.path.join(mter_path, 'G3'))
-        self.U0 = load_dense_matrix(os.path.join(mter_path, 'U0'))
-        self.U1 = load_dense_matrix(os.path.join(mter_path, 'U1'))
-        self.U2 = load_dense_matrix(os.path.join(mter_path, 'U2'))
-        self.I0 = load_dense_matrix(os.path.join(mter_path, 'I0'))
-        self.I1 = load_dense_matrix(os.path.join(mter_path, 'I1'))
-        self.I2 = load_dense_matrix(os.path.join(mter_path, 'I2'))
-        self.F0 = load_dense_matrix(os.path.join(mter_path, 'F0'))
-        self.F1 = load_dense_matrix(os.path.join(mter_path, 'F1'))
-        self.F2 = load_dense_matrix(os.path.join(mter_path, 'F2'))
-        self.F3 = load_dense_matrix(os.path.join(mter_path, 'F3'))
-        self.W0 = load_dense_matrix(os.path.join(mter_path, 'W0'))
-        self.W1 = load_dense_matrix(os.path.join(mter_path, 'W1'))
-        self.W2 = load_dense_matrix(os.path.join(mter_path, 'W2'))
+        self.G1 = load_dense_tensor(os.path.join(input_path, 'G1'))
+        self.G2 = load_dense_tensor(os.path.join(input_path, 'G2'))
+        self.G3 = load_dense_tensor(os.path.join(input_path, 'G3'))
+        self.U0 = load_dense_matrix(os.path.join(input_path, 'U0'))
+        self.U1 = load_dense_matrix(os.path.join(input_path, 'U1'))
+        self.U2 = load_dense_matrix(os.path.join(input_path, 'U2'))
+        self.I0 = load_dense_matrix(os.path.join(input_path, 'I0'))
+        self.I1 = load_dense_matrix(os.path.join(input_path, 'I1'))
+        self.I2 = load_dense_matrix(os.path.join(input_path, 'I2'))
+        self.F0 = load_dense_matrix(os.path.join(input_path, 'F0'))
+        self.F1 = load_dense_matrix(os.path.join(input_path, 'F1'))
+        self.F2 = load_dense_matrix(os.path.join(input_path, 'F2'))
+        self.F3 = load_dense_matrix(os.path.join(input_path, 'F3'))
+        self.W0 = load_dense_matrix(os.path.join(input_path, 'W0'))
+        self.W1 = load_dense_matrix(os.path.join(input_path, 'W1'))
+        self.W2 = load_dense_matrix(os.path.join(input_path, 'W2'))
         self.case = case
         self.U_task1 = np.concatenate((self.U0, self.U1), axis=1)
         self.U_task2 = np.concatenate((self.U0, self.U2), axis=1)
@@ -378,38 +378,38 @@ class MTERReader():
         self.W_task2_u = np.concatenate((self.W0, self.W1), axis=1)
         self.W_task2_i = np.concatenate((self.W0, self.W2), axis=1)
 
-    def get_aspect_vector(self, key):
-        user_id = self.user2index[key[0]]
-        item_id = self.item2index[key[1]]
+    def get_aspect_vector(self, raw_uid, raw_iid):
+        user_id = self.user2index.get(raw_uid)
+        item_id = self.item2index.get(raw_iid)
         return multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])
 
-    def get_aspect_score(self, key):
-        aspect_id = self.aspect2index[key[2]]
-        aspect_v = self.get_aspect_vector(key)
+    def get_aspect_score(self, raw_uid, raw_iid, aspect):
+        aspect_id = self.aspect2index.get(aspect, self.aspect2index['<UNK>'])
+        aspect_v = self.get_aspect_vector(raw_uid, raw_iid)
         return aspect_v[aspect_id]
 
-    def get_top_k_aspects(self, key, candidates, topK=3):
+    def get_top_k_aspects(self, raw_uid, raw_iid, candidates, top_k=3):
         candidates = [w for w in candidates if w in self.aspect2index]
-        candidateIds = [self.aspect2index[w] for w in candidates]
-        aspectVector = self.get_aspect_vector(key)[candidateIds]
-        return [candidates[i] for i in aspectVector.argsort()[-topK:][::-1]]
+        candidate_ids = [self.aspect2index[w] for w in candidates]
+        aspect_vector = self.get_aspect_vector(raw_uid, raw_iid)[candidate_ids]
+        return [candidates[i] for i in aspect_vector.argsort()[-top_k:][::-1]]
 
-    def get_opinion_vector(self, key):
-        userId = self.user2index[key[0]]
-        itemId = self.item2index[key[1]]
-        aspect = key[2][0:key[2].index('/')] if '/' in key[2] else key[2]
-        aspectId = self.aspect2index[aspect]
-        userOpinionVector = multi_sps_feature_case(
+    def get_opinion_vector(self, raw_uid, raw_iid, aspect):
+        userId = self.user2index.get(raw_uid)
+        itemId = self.item2index.get(raw_iid)
+        aspectId = self.aspect2index.get(aspect)
+        user_opinion_vector = multi_sps_feature_case(
             self.G2, self.U_task2, self.F_task2_u[0:self.F_num], self.W_task2_u, self.case, [userId, aspectId])
-        itemOpinionVector = multi_sps_feature_case(
+        item_opinion_vector = multi_sps_feature_case(
             self.G3, self.I_task2, self.F_task2_i[0:self.F_num], self.W_task2_i, self.case, [itemId, aspectId])
-        return userOpinionVector * itemOpinionVector
+        return user_opinion_vector * item_opinion_vector
 
-    def get_top_k_opinions(self, key, candidates, topK=3):
+    def get_top_k_opinions(self, raw_uid, raw_iid, aspect, candidates, top_k=3):
         candidates = [w for w in candidates if w in self.opinion2index]
-        candidateIds = [self.opinion2index[w] for w in candidates]
-        opinionVector = self.get_opinion_vector(key)[candidateIds]
-        return [candidates[i] for i in opinionVector.argsort()[-topK:][::-1]]
+        candidate_ids = [self.opinion2index[w] for w in candidates]
+        opinion_vector = self.get_opinion_vector(raw_uid, raw_iid, aspect)
+        opinion_vector = opinion_vector[candidate_ids]
+        return [candidates[i] for i in opinion_vector.argsort()[-top_k:][::-1]]
 
 
 def get_dataset(path, n_user, n_item, n_aspect, n_opinion, N=5):
@@ -528,9 +528,12 @@ def main(args):
     export_dense_matrix(W0, os.path.join(args.out, 'W0'))
     export_dense_matrix(W1, os.path.join(args.out, 'W1'))
     export_dense_matrix(W2, os.path.join(args.out, 'W2'))
-    print('Done export')
-    # print('Test load exported data')
-    # parser = MTERReader(args.indir, args.out)
+    print('Export dictionary')
+    save_dict(user2index, os.path.join(args.out, USER_DICT_FILENAME))
+    save_dict(item2index, os.path.join(args.out, ITEM_DICT_FILENAME))
+    save_dict(aspect2index, os.path.join(args.out, ASPECT_DICT_FILENAME))
+    save_dict(opinion2index, os.path.join(args.out, OPINION_DICT_FILENAME))
+    print('Done!')
 
 
 if __name__ == '__main__':

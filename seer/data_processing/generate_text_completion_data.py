@@ -47,7 +47,7 @@ def main(args):
     test = test[test['opinion'].isin(list(train['opinion']))]
 
     efm = EFMReader(args.efm_dir)
-    mter = MTERReader(args.indir, args.mter_dir)
+    mter = MTERReader(args.mter_dir)
     mp.Process(target=export_text_completion_data, args=(
         train, efm, mter, os.path.join(args.out, TRAIN_FILENAME))).start()
     mp.Process(target=export_text_completion_data, args=(

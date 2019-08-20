@@ -30,17 +30,6 @@ def rmse(x, y):
     return np.sqrt(mse(x, y))
 
 
-def bleu(references, hypotheses):
-    '''
-    Compute BLEU score for all reviews pairs.
-    '''
-    results = []
-    for reference, hypothesis in zip(references, hypotheses):
-        results.append(compute_bleu(
-            [[reference.split()]], [hypothesis.split()]))
-    return results
-
-
 def jaccard_similarity(x, y):
     return 1. * len(set.intersection(set(x), set(y))) / (len(set(x)) + len(set(y)))
 

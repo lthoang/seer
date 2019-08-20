@@ -1,10 +1,10 @@
-from util import *
+from ..utils import *
 from ..common.defs import *
-from bleu import compute_bleu
+from ..metrics.bleu import compute_bleu
 from ..metrics.rouge import rouge
-from efm import EFMEvaluator
-from mter import MTERReader
-from metrics import pairs_coherence
+from ..base_model.efm import EFMReader
+from ..base_model.mter import MTERReader
+from ..metrics import pairs_coherence
 from model_reader import ModelReader
 from sklearn.metrics.pairwise import cosine_similarity
 from tqdm import tqdm
@@ -131,8 +131,7 @@ class MTERExplanationGenerator():
     demand = Counter(aspects)
     coveredAspects = []
     for aspect, count in demand.items():
-      key = (user, item, aspect)
-      mterTopOpinions = self.mter.get_top_k_opinions(key, itemOpinions, count)
+      mterTopOpinions = self.mter.get_top_k_opinions(user, item, aspect, itemOpinions, count)
       for opinion in mterTopOpinions:
         explanation.append(MTER_TEMPLATE.format(aspect, opinion))
         coveredAspects.append(aspect)
@@ -180,9 +179,9 @@ def main(args):
     os.makedirs(args.out)
 
   if 'mter' in args.strategy:
-    preference = MTERReader(args.indir, args.mter_dir)
+    preference = MTERReader(args.mter_dir)
   elif 'efm' in args.strategy:
-    preference = EFMEvaluator(args.indir, args.efm_dir)
+    preference = EFMReader(args.efm_dir)
 
   textCompletionModel = TextCompletionModel(args.model, preference)
 
