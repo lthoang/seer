@@ -39,7 +39,6 @@ def parse_arguments():
                                                      'greedy-no-aspect-efm', 'greedy-no-aspect-mter',
                                                      'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
                                                      'mip-efm', 'mip-mter',
-                                                     'mip-efm-test', 'mip-mter-test',
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
                                                      'random', 'textrank'])
     parser.add_argument('-a', '--alpha', type=float, default=0.5,
@@ -50,13 +49,20 @@ def parse_arguments():
                         default='data/mter_result')
     parser.add_argument('-rs', '--random_seed', type=int,
                         default=None, help='Random seed value')
-    return parser.parse_args()
+    parser.add_argument('--verbose', action='store_true')
+
+    args = parser.parse_args()
+    if args.target is None:
+        args.target = os.path.join(args.indir, TEST_FILENAME)
+        print('Use test file as target: %s' % args.target)
+    return args
 
 
 SENTENCE_SELECTION_OUTPUT_HEADER = [
     'reviewerID',
     'asin',
     'id',
+    'selected sentences',
     'sentences',
     'aspects',
     'demand',
@@ -90,12 +96,7 @@ def select_sentences(args):
     train['instance'] = train['id'].map(str) + '-' + train['sentence'].map(str)
     train.drop_duplicates('instance', inplace=True)
 
-    if 'test' in args.strategy:
-        targetPath = os.path.join(args.indir, TEST_FILENAME)
-    else:
-        targetPath = args.target if args.target else os.path.join(
-            args.indir, VALIDATION_FILENAME)
-    targetdf = pd.read_csv(targetPath)
+    targetdf = pd.read_csv(args.target)
     targetdf['id'] = targetdf['reviewerID'].map(
         str) + '-' + targetdf['asin'].map(str)
     targetdf['instance'] = targetdf['id'].map(
@@ -109,67 +110,63 @@ def select_sentences(args):
         candidates = df['id'].tolist()
         target = target[target['id'].isin(candidates)]
 
-    target['gt sentences'] = target['id'].map(
-        targetdf.groupby(['id'])['sentence'].apply(list))
     target['aspects'] = target['id'].map(
         targetdf.groupby(['id'])['aspect'].apply(list))
 
     if 'random' in args.strategy:
-        selector = RandomSentenceSelector(train)
+        selector = RandomSentenceSelector(train, args.verbose)
     if 'textrank' in args.strategy:
-        selector = TextRankSentenceSelector(train)
+        selector = TextRankSentenceSelector(train, args.verbose)
     elif 'greedy' in args.strategy:
         if 'no-aspect' in args.strategy:
             selector = GreedyNoAspectSentenceSelector(
-                train, preference, args.alpha, args.strategy)
+                train, preference, args.alpha, args.strategy, args.verbose)
         else:
             selector = GreedySentenceSelector(
-                train, preference, args.alpha, args.strategy)
+                train, preference, args.alpha, args.strategy, args.verbose)
     elif 'mip-no-aspect' in args.strategy:
-        selector = MIPNoAspectSentenceSelector(train, preference, args.alpha)
+        selector = MIPNoAspectSentenceSelector(
+            train, preference, args.alpha, args.verbose)
     elif 'mip' in args.strategy:
-        selector = MIPSentenceSelector(train, preference, args.alpha)
+        selector = MIPSentenceSelector(
+            train, preference, args.alpha, args.verbose)
 
     with open(os.path.join(args.out), 'w') as f:
         writer = csv.DictWriter(f, fieldnames=SENTENCE_SELECTION_OUTPUT_HEADER)
         writer.writeheader()
-        for user, item, reviewID, aspects in tqdm(zip(target['reviewerID'], target['asin'], target['id'], target['aspects'])):
+        for user, item, reviewID, aspects in tqdm(zip(target['reviewerID'], target['asin'], target['id'], target['aspects']), total=len(target)):
             try:
                 startTime = time.time()
                 demand = Counter(aspects)
                 result = selector.select(user, item, demand)
-                gtSentences = ' . '.join(gtSentences)
-                selectedSentences = ' . '.join(result['selectedSentences'])
-                candidateSentences = result['candidates']
-                nSentences = len(candidateSentences)
-                nReviews = len(set(candidateSentences['id']))
-
                 totalTime = time.time() - startTime
                 record = {
                     'reviewerID': user,
                     'asin': item,
                     'id': reviewID,
-                    'sentences': selectedSentences,
-                    'aspects': array2string(result['selectedAspects']),
-                    'demand': ','.join(['{}={}'.format(aspect, count) for aspect, count in result['demand'].items()]),
-                    'aspect positions': array2string(result['aspectPositions']),
-                    'opinion positions': array2string(result['opinionPositions']),
-                    'selected reviews': result['selectedReviews'],
-                    'n_review': nReviews,
-                    'n_sentence': nSentences,
-                    'n_selected_reviews': len(result['selectedReviews']),
-                    'n_selected_sentences': len(result['selectedSentences']),
-                    'solve time': result['solveTime'],
+                    'selected sentences': result.get('selected_sentences'),
+                    'sentences': ' . '.join(result.get('selected_sentences', [])),
+                    'aspects': array2string(result.get('selected_aspects')),
+                    'demand': ','.join(['{}={}'.format(aspect, count) for aspect, count in result.get('demand').items()]),
+                    'selected reviews': result.get('selected_reviews'),
+                    'n_review': len(set(result['candidates']['id'])),
+                    'n_sentence': len(result['candidates']),
+                    'n_selected_reviews': len(result.get('selected_reviews', [])),
+                    'n_selected_sentences': len(result.get('selected_sentences', [])),
+                    'solve time': result.get('solve_time'),
                     'total time': totalTime,
-                    'objective value': result['objectiveValue'],
-                    'objective bound': result['objectiveBound'],
-                    'objective gap': result['objectiveGap']
+                    'objective value': result.get('objective_value'),
+                    'objective bound': result.get('objective_bound'),
+                    'objective gap': result.get('objective_gap')
                 }
 
                 writer.writerow(record)
-                print('Done export for user %s item %s' %
-                      (user, item), 'result', record)
+                if args.verbose:
+                    print('Done export for user %s item %s' %
+                          (user, item), 'result', record)
             except Exception:
+                import pdb
+                pdb.set_trace()
                 exc_type, exc_value, exc_traceback = sys.exc_info()
                 print('*** print_tb:')
                 traceback.print_tb(exc_traceback, limit=1, file=sys.stdout)

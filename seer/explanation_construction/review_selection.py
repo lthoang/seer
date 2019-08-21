@@ -93,34 +93,34 @@ class ComprehensiveReviewSelector(SentenceSelector):
         gtAspects = sum([[aspect for _ in range(count)] for aspect, count in demand.items()], [])
         temp['coverage'] = temp['aspect'].apply(lambda x: len(lcs(sorted(gtAspects), sorted(x)))/ len(gtAspects))
         selectedReviewID = temp.sort_values(by=['coverage'], ascending=False)['id'].tolist()[0]
-        selectedSentences = []
-        selectedAspects = []
-        opinionPositions = []
-        aspectPositions = []
+        selected_sentences = []
+        selected_aspects = []
+        opinion_positions = []
+        aspect_positions = []
         for _, row in self.train[self.train['id']==selectedReviewID].iterrows():
-            selectedSentences.append(row['sentence'])
-            selectedAspects.append(row['aspect'])
-            opinionPositions.append(int(float(row['opinion_pos'])))
-            aspectPositions.append(int(float(row['aspect_pos'])))
+            selected_sentences.append(row['sentence'])
+            selected_aspects.append(row['aspect'])
+            opinion_positions.append(int(float(row['opinion_pos'])))
+            aspect_positions.append(int(float(row['aspect_pos'])))
 
-        keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-        nSentences = len(selectedSentences)
-        keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-        keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-        keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-        keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
+        keepIds = getMostRelevantSentences(selected_sentences, selected_aspects, simplifiedDemand)
+        nSentences = len(selected_sentences)
+        keepSentences = [selected_sentences[i] for i in range(nSentences) if i in keepIds]
+        keepAspects = [selected_aspects[i] for i in range(nSentences) if i in keepIds]
+        keepAspectPositions = [aspect_positions[i] for i in range(nSentences) if i in keepIds]
+        keepOpinionPositions = [opinion_positions[i] for i in range(nSentences) if i in keepIds]
 
-        solveTime = time.time() - curTime
+        solve_time = time.time() - curTime
         return {
-            'selectedSentences': keepSentences,
-            'selectedReviews': [selectedReviewID],
-            'selectedAspects': keepAspects,
-            'opinionPositions': keepOpinionPositions,
-            'aspectPositions': keepAspectPositions,
-            'solveTime': solveTime,
-            'objectiveValue': None,
-            'objectiveBound': None,
-            'objectiveGap': None,
+            'selected_sentences': keepSentences,
+            'selected_reviews': [selectedReviewID],
+            'selected_aspects': keepAspects,
+            'opinion_positions': keepOpinionPositions,
+            'aspect_positions': keepAspectPositions,
+            'solve_time': solve_time,
+            'objective_value': None,
+            'objective_bound': None,
+            'objective_gap': None,
             'demand': simplifiedDemand,
             'candidates': candidates
         }
@@ -157,34 +157,34 @@ class CharacteristicReviewSelector(SentenceSelector):
                         if distance < minDistance:
                                 selectedReviewID = reviewID
 
-                selectedSentences = []
-                selectedAspects = []
-                opinionPositions = []
-                aspectPositions = []
+                selected_sentences = []
+                selected_aspects = []
+                opinion_positions = []
+                aspect_positions = []
 
                 for _, row in temp[temp['id']==selectedReviewID].iterrows():
-                        selectedSentences.append(row['sentence'])
-                        selectedAspects.append(row['aspect'])
-                        opinionPositions.append(int(float(row['opinion_pos'])))
-                        aspectPositions.append(int(float(row['aspect_pos'])))
+                        selected_sentences.append(row['sentence'])
+                        selected_aspects.append(row['aspect'])
+                        opinion_positions.append(int(float(row['opinion_pos'])))
+                        aspect_positions.append(int(float(row['aspect_pos'])))
 
-                keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-                nSentences = len(selectedSentences)
-                keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-                keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-                keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-                keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
-                solveTime = time.time() - curTime
+                keepIds = getMostRelevantSentences(selected_sentences, selected_aspects, simplifiedDemand)
+                nSentences = len(selected_sentences)
+                keepSentences = [selected_sentences[i] for i in range(nSentences) if i in keepIds]
+                keepAspects = [selected_aspects[i] for i in range(nSentences) if i in keepIds]
+                keepAspectPositions = [aspect_positions[i] for i in range(nSentences) if i in keepIds]
+                keepOpinionPositions = [opinion_positions[i] for i in range(nSentences) if i in keepIds]
+                solve_time = time.time() - curTime
                 return {
-                        'selectedSentences': keepSentences,
-                        'selectedReviews': [selectedReviewID],
-                        'selectedAspects': keepAspects,
-                        'opinionPositions': keepOpinionPositions,
-                        'aspectPositions': keepAspectPositions,
-                        'solveTime': solveTime,
-                        'objectiveValue': None,
-                        'objectiveBound': None,
-                        'objectiveGap': None,
+                        'selected_sentences': keepSentences,
+                        'selected_reviews': [selectedReviewID],
+                        'selected_aspects': keepAspects,
+                        'opinion_positions': keepOpinionPositions,
+                        'aspect_positions': keepAspectPositions,
+                        'solve_time': solve_time,
+                        'objective_value': None,
+                        'objective_bound': None,
+                        'objective_gap': None,
                         'demand': simplifiedDemand,
                         'candidates': candidates
                 }
@@ -220,34 +220,34 @@ class ComprehensiveCharacteristicReviewSelector(SentenceSelector):
                         if distance < minDistance:
                                 selectedReviewID = reviewID
 
-                selectedSentences = []
-                selectedAspects = []
-                opinionPositions = []
-                aspectPositions = []
+                selected_sentences = []
+                selected_aspects = []
+                opinion_positions = []
+                aspect_positions = []
 
                 for _, row in self.train[self.train['id']==selectedReviewID].iterrows():
-                        selectedSentences.append(row['sentence'])
-                        selectedAspects.append(row['aspect'])
-                        opinionPositions.append(int(float(row['opinion_pos'])))
-                        aspectPositions.append(int(float(row['aspect_pos'])))
+                        selected_sentences.append(row['sentence'])
+                        selected_aspects.append(row['aspect'])
+                        opinion_positions.append(int(float(row['opinion_pos'])))
+                        aspect_positions.append(int(float(row['aspect_pos'])))
 
-                keepIds = getMostRelevantSentences(selectedSentences, selectedAspects, simplifiedDemand)
-                nSentences = len(selectedSentences)
-                keepSentences = [selectedSentences[i] for i in range(nSentences) if i in keepIds]
-                keepAspects = [selectedAspects[i] for i in range(nSentences) if i in keepIds]
-                keepAspectPositions = [aspectPositions[i] for i in range(nSentences) if i in keepIds]
-                keepOpinionPositions = [opinionPositions[i] for i in range(nSentences) if i in keepIds]
-                solveTime = time.time() - curTime
+                keepIds = getMostRelevantSentences(selected_sentences, selected_aspects, simplifiedDemand)
+                nSentences = len(selected_sentences)
+                keepSentences = [selected_sentences[i] for i in range(nSentences) if i in keepIds]
+                keepAspects = [selected_aspects[i] for i in range(nSentences) if i in keepIds]
+                keepAspectPositions = [aspect_positions[i] for i in range(nSentences) if i in keepIds]
+                keepOpinionPositions = [opinion_positions[i] for i in range(nSentences) if i in keepIds]
+                solve_time = time.time() - curTime
                 return {
-                        'selectedSentences': keepSentences,
-                        'selectedReviews': [selectedReviewID],
-                        'selectedAspects': keepAspects,
-                        'opinionPositions': keepOpinionPositions,
-                        'aspectPositions': keepAspectPositions,
-                        'solveTime': solveTime,
-                        'objectiveValue': None,
-                        'objectiveBound': None,
-                        'objectiveGap': None,
+                        'selected_sentences': keepSentences,
+                        'selected_reviews': [selectedReviewID],
+                        'selected_aspects': keepAspects,
+                        'opinion_positions': keepOpinionPositions,
+                        'aspect_positions': keepAspectPositions,
+                        'solve_time': solve_time,
+                        'objective_value': None,
+                        'objective_bound': None,
+                        'objective_gap': None,
                         'demand': simplifiedDemand,
                         'candidates': candidates
                 }
@@ -291,15 +291,15 @@ def main(args):
                                 startTime = time.time()
                                 demand = Counter(aspects)
                                 result = selector.select(user, item, demand)
-                                coverage = len(lcs(sorted(aspects), sorted(result['selectedAspects']))) / len(aspects) if len(aspects) > 0 else 0.0
+                                coverage = len(lcs(sorted(aspects), sorted(result['selected_aspects']))) / len(aspects) if len(aspects) > 0 else 0.0
                                 gtCoherenceJaccard = pairs_coherence(gtSentences, sim_type='jaccard')
                                 gtCoherenceCosine = pairs_coherence(gtSentences, sim_type='cosine')
-                                selectedCoherenceJaccard = pairs_coherence(result['selectedSentences'], sim_type='jaccard')
-                                selectedCoherenceCosine = pairs_coherence(result['selectedSentences'], sim_type='cosine')
+                                selectedCoherenceJaccard = pairs_coherence(result['selected_sentences'], sim_type='jaccard')
+                                selectedCoherenceCosine = pairs_coherence(result['selected_sentences'], sim_type='cosine')
                 
                                 gtSentences = ' . '.join(gtSentences)
-                                selectedSentences = ' . '.join(result['selectedSentences'])
-                                bleuScore = compute_bleu([[gtSentences.split()]], [selectedSentences.split()], 4, True)
+                                selected_sentences = ' . '.join(result['selected_sentences'])
+                                bleuScore = compute_bleu([[gtSentences.split()]], [selected_sentences.split()], 4, True)
                                 candidateSentences = result['candidates']
                                 nSentences = len(candidateSentences)
                                 nReviews = len(set(candidateSentences['id']))
@@ -310,10 +310,10 @@ def main(args):
                                         'item': item,
                                         'id': reviewID,
                                         'gt sentences': gtSentences,
-                                        'selected sentences': selectedSentences,
-                                        'explanation': selectedSentences,
+                                        'selected sentences': selected_sentences,
+                                        'explanation': selected_sentences,
                                         'gt aspects': array2string(aspects),
-                                        'aspects': array2string(result['selectedAspects']),
+                                        'aspects': array2string(result['selected_aspects']),
                                         'demand': ','.join(['{}={}'.format(aspect, count) for aspect, count in result['demand'].items()]),
                                         'coverage': coverage,
                                         'gt coherence jaccard': gtCoherenceJaccard,
@@ -326,22 +326,22 @@ def main(args):
                                         'bleu_3': bleuScore[1][2],
                                         'bleu_4': bleuScore[1][3],
                                         'bleu_full': bleuScore,
-                                        'aspect positions': array2string(result['aspectPositions']),
-                                        'opinion positions': array2string(result['opinionPositions']),
-                                        'selected reviews': result['selectedReviews'],
+                                        'aspect positions': array2string(result['aspect_positions']),
+                                        'opinion positions': array2string(result['opinion_positions']),
+                                        'selected reviews': result['selected_reviews'],
                                         'n_review': nReviews,
                                         'n_sentence': nSentences,
-                                        'n_selected_reviews': len(result['selectedReviews']),
-                                        'n_selected_sentences': len(result['selectedSentences']),
-                                        'solve time': result['solveTime'],
+                                        'n_selected_reviews': len(result['selected_reviews']),
+                                        'n_selected_sentences': len(result['selected_sentences']),
+                                        'solve time': result['solve_time'],
                                         'total time': totalTime,
-                                        'objective value': result['objectiveValue'],
-                                        'objective bound': result['objectiveBound'],
-                                        'objective gap': result['objectiveGap']
+                                        'objective value': result['objective_value'],
+                                        'objective bound': result['objective_bound'],
+                                        'objective gap': result['objective_gap']
                                 }
 
                                 totalTime = time.time() - startTime
-                                record.update(rouge([selectedSentences], [gtSentences]))
+                                record.update(rouge([selected_sentences], [gtSentences]))
                                 writer.writerow(record)
                         except Exception:
                                 exc_type, exc_value, exc_traceback = sys.exc_info()

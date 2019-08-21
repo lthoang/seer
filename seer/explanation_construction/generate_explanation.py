@@ -85,10 +85,10 @@ class ExplanationGenerator():
     assert len(template) == 1
     template = template.iloc[0]
     sentences = [sentence.strip() for sentence in template['selected sentences'].split('.')]
-    aspectPositions = string2array(template['aspect positions'])
-    opinionPositions = string2array(template['opinion positions'])
+    aspect_positions = string2array(template['aspect positions'])
+    opinion_positions = string2array(template['opinion positions'])
     explanation = []
-    for sentence, aspectPosition, opinionPosition in zip(sentences, aspectPositions, opinionPositions):
+    for sentence, aspectPosition, opinionPosition in zip(sentences, aspect_positions, opinion_positions):
       explanation.append(self.textCompletionModel.complete(user, item, sentence, aspectPosition, opinionPosition))
     aspects = string2array(str(template['aspects']))
     return ' . '.join(explanation), aspects

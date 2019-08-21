@@ -12,8 +12,9 @@ FacilityTypeDemand = namedtuple(
     'facilityTypeDemand', ('type', 'demand', 'extra'))
 
 
-def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alpha=0.5):
+def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alpha=0.5, log_verbose='Quiet'):
     assert alpha >= 0 and alpha <= 1  # ensure trace-off factor is between 0 and 1
+    assert log_verbose in ['Quiet', 'Terse', 'Normal', 'Verbose']
     n_company = len(companies)
     n_facility = len(facilities)
     n_customer = len(customers)
@@ -68,7 +69,7 @@ def solve_uflp_ext(companies, facilities, customers, facilityDemands, costs, alp
     # -----------------------------------------------------------------------------
 
     # Solve model
-    msol = mdl.solve(TimeLimit=TIME_LIMIT)
+    msol = mdl.solve(TimeLimit=TIME_LIMIT, LogVerbosity=log_verbose)
 
     selectedFacilities = []
     selectedCompanies = []
