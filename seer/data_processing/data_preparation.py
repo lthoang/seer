@@ -84,7 +84,7 @@ def get_aspect_opinions(path):
     return aspect_opinions
 
 
-def main(args):
+def prepare_data(args):
     indir = args.indir
     train_file = os.path.join(indir, TRAIN_FILENAME)
     max_sent_len = args.max_length
@@ -95,4 +95,4 @@ def main(args):
 
 
 if __name__ == '__main__':
-    main(parse_arguments())
+    prepare_data(parse_arguments())

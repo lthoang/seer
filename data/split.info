@@ -1,6 +1,6 @@
 count_by,n_train,n_validation,n_test
-n_sentence,23,0,0
-n_review,12,0,0
+n_sentence,34562,9754,7153
+n_review,12602,3653,2854
 
-# aspect: 17
-# opinion: 19
+# aspect: 882
+# opinion: 1256
