@@ -20,14 +20,14 @@ import pandas as pd
 import numpy as np
 import multiprocessing as mp
 
-from .sentence_selector import (SentenceSelector, RandomSentenceSelector, TextRankSentenceSelector,
+from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
                                 MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
-    parser.add_argument('-i', '--indir', type=str,
-                        default='data/', help='Input directory')
+    parser.add_argument('-i', '--input_path', type=str,
+                        default='data/train.csv', help='Input corpus path')
     parser.add_argument('-t', '--target', type=str,
                         default=None, help='Custom target file')
     parser.add_argument('-c', '--candidates', type=str, default=None,
@@ -40,7 +40,7 @@ def parse_arguments():
                                                      'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
                                                      'mip-efm', 'mip-mter',
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
-                                                     'random', 'textrank'])
+                                                     'textrank'])
     parser.add_argument('-a', '--alpha', type=float, default=0.5,
                         help='Trace off factor between open review cost and representative sentence cost')
     parser.add_argument('-efm', '--efm_dir', type=str,
@@ -52,9 +52,6 @@ def parse_arguments():
     parser.add_argument('--verbose', action='store_true')
 
     args = parser.parse_args()
-    if args.target is None:
-        args.target = os.path.join(args.indir, TEST_FILENAME)
-        print('Use test file as target: %s' % args.target)
     return args
 
 
@@ -90,11 +87,11 @@ def select_sentences(args):
     elif 'efm' in args.strategy:
         preference = EFMReader(args.efm_dir)
 
-    train = pd.read_csv(os.path.join(args.indir, TRAIN_FILENAME))
-    train = train.reset_index()
-    train['id'] = train['reviewerID'].map(str) + '-' + train['asin'].map(str)
-    train['instance'] = train['id'].map(str) + '-' + train['sentence'].map(str)
-    train.drop_duplicates('instance', inplace=True)
+    corpus = pd.read_csv(args.input_path)
+    corpus = corpus.reset_index()
+    corpus['id'] = corpus['reviewerID'].map(str) + '-' + corpus['asin'].map(str)
+    corpus['instance'] = corpus['id'].map(str) + '-' + corpus['sentence'].map(str)
+    corpus.drop_duplicates('instance', inplace=True)
 
     targetdf = pd.read_csv(args.target)
     targetdf['id'] = targetdf['reviewerID'].map(
@@ -113,23 +110,21 @@ def select_sentences(args):
     target['aspects'] = target['id'].map(
         targetdf.groupby(['id'])['aspect'].apply(list))
 
-    if 'random' in args.strategy:
-        selector = RandomSentenceSelector(train, args.verbose)
     if 'textrank' in args.strategy:
-        selector = TextRankSentenceSelector(train, args.verbose)
+        selector = TextRankSentenceSelector(corpus, args.verbose)
     elif 'greedy' in args.strategy:
         if 'no-aspect' in args.strategy:
             selector = GreedyNoAspectSentenceSelector(
-                train, preference, args.alpha, args.strategy, args.verbose)
+                corpus, preference, args.alpha, args.strategy, args.verbose)
         else:
             selector = GreedySentenceSelector(
-                train, preference, args.alpha, args.strategy, args.verbose)
+                corpus, preference, args.alpha, args.strategy, args.verbose)
     elif 'mip-no-aspect' in args.strategy:
         selector = MIPNoAspectSentenceSelector(
-            train, preference, args.alpha, args.verbose)
+            corpus, preference, args.alpha, args.verbose)
     elif 'mip' in args.strategy:
         selector = MIPSentenceSelector(
-            train, preference, args.alpha, args.verbose)
+            corpus, preference, args.alpha, args.verbose)
 
     with open(os.path.join(args.out), 'w') as f:
         writer = csv.DictWriter(f, fieldnames=SENTENCE_SELECTION_OUTPUT_HEADER)
@@ -165,8 +160,6 @@ def select_sentences(args):
                     print('Done export for user %s item %s' %
                           (user, item), 'result', record)
             except Exception:
-                import pdb
-                pdb.set_trace()
                 exc_type, exc_value, exc_traceback = sys.exc_info()
                 print('*** print_tb:')
                 traceback.print_tb(exc_traceback, limit=1, file=sys.stdout)

@@ -26,8 +26,8 @@ EPS = 1e-9
 
 
 class SentenceSelector():
-    def __init__(self, train, preference=None, verbose=False):
-        self.train = train
+    def __init__(self, corpus, preference=None, verbose=False):
+        self.corpus = corpus
         self.preference = preference
         self.verbose = verbose
 
@@ -35,10 +35,10 @@ class SentenceSelector():
         # get candidates sentences
         aspects = [aspect for aspect, count in demand.items() if count > 0]
         if simplify:
-            candidates = self.train[(self.train['asin'] == item) &
-                                    (self.train['aspect'].isin(aspects))]
+            candidates = self.corpus[(self.corpus['asin'] == item) &
+                                     (self.corpus['aspect'].isin(aspects))]
         else:
-            candidates = self.train
+            candidates = self.corpus
         simplifiedDemand = {}
         for aspect, count in demand.items():
             if count > 0:
@@ -54,100 +54,41 @@ class SentenceSelector():
         return None
 
 
-class RandomSentenceSelector(SentenceSelector):
-
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
-        simplifiedDemandBk = simplifiedDemand.copy()
-        curTime = time.time()
-        selected_sentences = []
-        selected_reviews = []
-        selected_aspects = []
-        opinion_positions = []
-        aspect_positions = []
-        choices = [i for i in range(len(candidates))]
-
-        while len(choices) > 0:
-            totalDemand = sum(simplifiedDemand.values())
-            if totalDemand == len(selected_sentences):
-                break
-            choice = choices.pop(np.random.randint(len(choices)))
-            selected = candidates.iloc[choice]
-            if simplifiedDemand[selected['aspect']] > 0:
-                if selected['id'] not in selected_reviews:
-                    selected_reviews.append(selected['id'])
-                selected_sentences.append(selected['sentence'])
-                selected_aspects.append(selected['aspect'])
-                opinion_positions.append(int(selected['opinion_pos']))
-                aspect_positions.append(int(selected['aspect_pos']))
-                simplifiedDemand[selected['aspect']] -= 1
-
-        solve_time = time.time() - curTime
-        return {
-            'selected_sentences': selected_sentences,
-            'selected_reviews': selected_reviews,
-            'selected_aspects': selected_aspects,
-            'opinion_positions': opinion_positions,
-            'aspect_positions': aspect_positions,
-            'solve_time': solve_time,
-            'objective_value': None,
-            'objective_bound': None,
-            'objective_gap': None,
-            'demand': simplifiedDemandBk,
-            'candidates': candidates
-        }
-
-
 class TextRankSentenceSelector(SentenceSelector):
 
     def select(self, user, item, demand):
         candidates, simplifiedDemand = self._getCandidatesForDemand(
             user, item, demand)
 
-        curTime = time.time()
-        selected_sentences = []
-        selected_reviews = []
-        selected_aspects = []
-        opinion_positions = []
-        aspect_positions = []
+        result = {'demand': simplifiedDemand, 'candidates': candidates}
+        if len(candidates) > 0:
+            curTime = time.time()
 
-        sentence_df = self.train[self.train['asin'] == item]
-        sentences = sentence_df['sentence'].tolist()
-        totalDemand = sum(simplifiedDemand.values())
-        totalSentences = len(sentences)
-        ratio = 1. * totalDemand / totalSentences + EPS
-        summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
-        sentences = [s.strip()
-                     for s in summary.strip().split('.') if len(s) > 0]
+            sentence_df = self.corpus[self.corpus['asin'] == item]
+            sentences = sentence_df['sentence'].tolist()
+            totalDemand = sum(simplifiedDemand.values())
+            totalSentences = len(sentences)
+            ratio = 1. * totalDemand / totalSentences + EPS
+            summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
+            sentences = [s.strip()
+                        for s in summary.strip().split('.') if len(s) > 0]
 
-        for _, row in sentence_df.iterrows():
-            if row['sentence'] in sentences:
-                if selected_sentences.count(row['sentence']) >= sentences.count(row['sentence']):
-                    continue
-                selected_sentences.append(row['sentence'])
-                selected_aspects.append(row['aspect'])
-                if row['id'] not in selected_reviews:
-                    selected_reviews.append(row['id'])
-                aspect_positions.append(row['aspect_pos'])
-                opinion_positions.append(row['opinion_pos'])
-        solve_time = time.time() - curTime
+            for _, row in sentence_df.iterrows():
+                if row['sentence'] in sentences:
+                    if result['selected_sentences'].count(row['sentence']) >= sentences.count(row['sentence']):
+                        continue
+                    result['selected_sentences'].append(row['sentence'])
+                    result['selected_aspects'].append(row['aspect'])
+                    if row['id'] not in result['selected_reviews']:
+                        result['selected_reviews'].append(row['id'])
+            result['solve_time'] = time.time() - curTime
 
-        return {
-            'selected_sentences': selected_sentences,
-            'selected_reviews': selected_reviews,
-            'selected_aspects': selected_aspects,
-            'opinion_positions': opinion_positions,
-            'aspect_positions': aspect_positions,
-            'solve_time': solve_time,
-            'demand': simplifiedDemand,
-            'candidates': candidates
-        }
+        return result
 
 
 class MIPSentenceSelector(SentenceSelector):
-    def __init__(self, train, preference, alpha=0.5, verbose=False):
-        SentenceSelector.__init__(self, train, preference, verbose)
+    def __init__(self, corpus, preference, alpha=0.5, verbose=False):
+        SentenceSelector.__init__(self, corpus, preference, verbose)
         assert alpha >= 0 and alpha <= 1
         self.alpha = alpha
 
@@ -202,20 +143,15 @@ class MIPSentenceSelector(SentenceSelector):
             log_verbose = 'Normal' if self.verbose else 'Quiet'
             solution, selectedFacilities, selectedCompanies = solve_uflp_ext(
                 companies, facilities, customers, facilityDemands, costs, self.alpha, log_verbose)
-            objective_value = solution.get_objective_values(
-            )[0] if solution.get_objective_values() is not None else None
-            objective_bound = solution.get_objective_bounds(
-            )[0] if solution.get_objective_bounds() is not None else None
-            objective_gap = solution.get_objective_gaps(
-            )[0] if solution.get_objective_gaps() is not None else None
 
             result['selected_aspects'] = [
                 facilities[i].type for i in selectedFacilities]
-
-            result['objective_value'] = objective_value
-            result['objective_bound'] = objective_bound
-            result['objective_gap'] = objective_gap
-
+            result['objective_value'] = solution.get_objective_values(
+            )[0] if solution.get_objective_values() is not None else None
+            result['objective_bound'] = solution.get_objective_bounds(
+            )[0] if solution.get_objective_bounds() is not None else None
+            result['objective_gap'] = solution.get_objective_gaps(
+            )[0] if solution.get_objective_gaps() is not None else None
             result['selected_sentences'] = [
                 facilities[i].content for i in selectedFacilities]
             result['selected_reviews'] = [
@@ -225,6 +161,7 @@ class MIPSentenceSelector(SentenceSelector):
             result['aspect_positions'] = [
                 int(facilities[i].extra[1]) for i in selectedFacilities]
             result['solve_time'] = solution.get_solve_time()
+
         return result
 
 
@@ -232,47 +169,47 @@ class MIPNoAspectSentenceSelector(MIPSentenceSelector):
     def select(self, user, item, demand):
         candidates, simplifiedDemand = self._getCandidatesForDemand(
             user, item, demand)
-        companies, facilities, customers, costs, _ = self._preprocessing(
-            user, item, candidates, simplifiedDemand)
-        singleTypeFacilities = facilities.copy()
-        totalDemand = sum(simplifiedDemand.values())
-        singleTypeDemand = [FacilityTypeDemand(
-            DUMMY_ASPECT, totalDemand, None)]
-        for i in range(len(facilities)):
-            singleTypeFacilities[i] = Facility(
-                facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
-            customers[i] = Customer(customers[i].name, DUMMY_ASPECT,
-                                    customers[i].company, customers[i].content, customers[i].extra)
-        solution, selectedFacilities, selectedCompanies = solve_uflp_ext(
-            companies, singleTypeFacilities, customers, singleTypeDemand, costs, self.alpha)
-        objective_value = solution.get_objective_values(
-        )[0] if solution.get_objective_values() is not None else None
-        objective_bound = solution.get_objective_bounds(
-        )[0] if solution.get_objective_bounds() is not None else None
-        objective_gap = solution.get_objective_gaps(
-        )[0] if solution.get_objective_gaps() is not None else None
-        solve_time = solution.get_solve_time()
+        result = {'demand': simplifiedDemand, 'candidates': candidates}
+        if len(candidates) > 0:
+            companies, facilities, customers, costs, _ = self._preprocessing(
+                user, item, candidates, simplifiedDemand)
+            singleTypeFacilities = facilities.copy()
+            totalDemand = sum(simplifiedDemand.values())
+            singleTypeDemand = [FacilityTypeDemand(
+                DUMMY_ASPECT, totalDemand, None)]
+            for i in range(len(facilities)):
+                singleTypeFacilities[i] = Facility(
+                    facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
+                customers[i] = Customer(customers[i].name, DUMMY_ASPECT,
+                                        customers[i].company, customers[i].content, customers[i].extra)
+            log_verbose = 'Normal' if self.verbose else 'Quiet'
+            solution, selectedFacilities, selectedCompanies = solve_uflp_ext(
+                companies, singleTypeFacilities, customers, singleTypeDemand, costs, self.alpha, log_verbose)
 
-        selected_aspects = [facilities[i].type for i in selectedFacilities]
+            result['selected_aspects'] = [
+                facilities[i].type for i in selectedFacilities]
+            result['objective_value'] = solution.get_objective_values(
+            )[0] if solution.get_objective_values() is not None else None
+            result['objective_bound'] = solution.get_objective_bounds(
+            )[0] if solution.get_objective_bounds() is not None else None
+            result['objective_gap'] = solution.get_objective_gaps(
+            )[0] if solution.get_objective_gaps() is not None else None
+            result['selected_sentences'] = [
+                facilities[i].content for i in selectedFacilities]
+            result['selected_reviews'] = [
+                companies[i].name for i in selectedCompanies]
+            result['opinion_positions'] = [
+                int(facilities[i].extra[0]) for i in selectedFacilities]
+            result['aspect_positions'] = [
+                int(facilities[i].extra[1]) for i in selectedFacilities]
+            result['solve_time'] = solution.get_solve_time()
 
-        return {
-            'selected_sentences': [facilities[i].content for i in selectedFacilities],
-            'selected_reviews': [companies[i].name for i in selectedCompanies],
-            'selected_aspects': selected_aspects,
-            'opinion_positions': [int(facilities[i].extra[0]) for i in selectedFacilities],
-            'aspect_positions': [int(facilities[i].extra[1]) for i in selectedFacilities],
-            'solve_time': solve_time,
-            'objective_value': objective_value,
-            'objective_bound': objective_bound,
-            'objective_gap': objective_gap,
-            'demand': simplifiedDemand,
-            'candidates': candidates
-        }
+        return result
 
 
 class GreedySentenceSelector(MIPSentenceSelector):
-    def __init__(self, train, preference, alpha, strategy='greedy', verbose=False):
-        MIPSentenceSelector.__init__(self, train, preference, alpha, verbose)
+    def __init__(self, corpus, preference, alpha, strategy='greedy', verbose=False):
+        MIPSentenceSelector.__init__(self, corpus, preference, alpha, verbose)
         self.strategy = strategy
 
     def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
