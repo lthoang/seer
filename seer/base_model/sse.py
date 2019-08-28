@@ -133,10 +133,12 @@ def create_batch(data, from_index, to_index, word2id):
     for i in range(from_index, to_index):
         lsent = data[i][0]
         lsent = lsent + [PAD_TOKEN for k in range(lsize - len(lsent))]
-        left_sents.append([word2id.get(word, word2id.get(UNK_TOKEN)) for word in lsent])
+        left_sents.append([word2id.get(word, word2id.get(UNK_TOKEN))
+                           for word in lsent])
         rsent = data[i][1]
         rsent = rsent + [PAD_TOKEN for k in range(rsize - len(rsent))]
-        right_sents.append([word2id.get(word, word2id.get(UNK_TOKEN)) for word in rsent])
+        right_sents.append(
+            [word2id.get(word, word2id.get(UNK_TOKEN)) for word in rsent])
         labels.append(data[i][2])
 
     left_sents = Variable(torch.LongTensor(left_sents))
@@ -162,8 +164,6 @@ def load_vocab(vocab_path):
 
 def sse_reader(model_path, tokens, word2id, seed=6):
     torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        print('CUDA is available!')
 
     model = StackBiLSTMMaxout(h_size=[512, 1024, 2048],
                               v_size=len(tokens),
@@ -172,10 +172,14 @@ def sse_reader(model_path, tokens, word2id, seed=6):
                               dropout_r=0.1,
                               max_l=60,
                               num_class=NUM_CLASS)
-    model.load_state_dict(torch.load(model_path))
-    model.eval()
+
     if torch.cuda.is_available():
+        print('CUDA is available!')
+        model.load_state_dict(torch.load(model_path))
+        model.eval()
         model.cuda()
+    else:
+        model.load_state_dict(torch.load(model_path, map_location='cpu'))
 
     return model
 
@@ -242,4 +246,3 @@ def evaluate(args):
     test_acc = test_num_correct / len(test_pairs)
     msg += '\t test accuracy: %.4f' % test_acc
     print(msg)
-
