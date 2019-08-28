@@ -12,3 +12,7 @@ result
 test
 draft.py
 experiment
+
+*nohup*
+*.out
+commands

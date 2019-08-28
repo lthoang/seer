@@ -2,6 +2,7 @@ from ..utils import *
 from ..common.defs import *
 from ..base_model.efm import EFMReader
 from ..base_model.mter import MTERReader
+from ..opinion_contextualization.opinion_contextualization import OpinionContextualizer
 from ..common.random_seed import set_random_seed
 from .uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
@@ -26,47 +27,24 @@ EPS = 1e-9
 
 
 class SentenceSelector():
-    def __init__(self, corpus, preference=None, verbose=False):
-        self.corpus = corpus
+    def __init__(self, preference=None, verbose=False):
         self.preference = preference
         self.verbose = verbose
 
-    def _getCandidatesForDemand(self, user, item, demand, simplify=True):
-        # get candidates sentences
-        aspects = [aspect for aspect, count in demand.items() if count > 0]
-        if simplify:
-            candidates = self.corpus[(self.corpus['asin'] == item) &
-                                     (self.corpus['aspect'].isin(aspects))]
-        else:
-            candidates = self.corpus
-        simplifiedDemand = {}
-        for aspect, count in demand.items():
-            if count > 0:
-                nAvailAspectSentences = len(
-                    candidates[candidates['aspect'] == aspect])
-                if nAvailAspectSentences >= count:
-                    simplifiedDemand[aspect] = count
-                elif nAvailAspectSentences > 0:
-                    simplifiedDemand[aspect] = nAvailAspectSentences
-        return candidates, simplifiedDemand
-
-    def select(self, user, item, demand):
-        return None
+    def select(self, user, item, demand, candidates):
+        raise NotImplementedError
 
 
 class TextRankSentenceSelector(SentenceSelector):
 
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
-
-        result = {'demand': simplifiedDemand, 'candidates': candidates}
+    def select(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
         if len(candidates) > 0:
             curTime = time.time()
 
             sentence_df = self.corpus[self.corpus['asin'] == item]
             sentences = sentence_df['sentence'].tolist()
-            totalDemand = sum(simplifiedDemand.values())
+            totalDemand = sum(demand.values())
             totalSentences = len(sentences)
             ratio = 1. * totalDemand / totalSentences + EPS
             summary = summarizer.summarize(' . '.join(sentences), ratio=ratio)
@@ -87,14 +65,16 @@ class TextRankSentenceSelector(SentenceSelector):
 
 
 class MIPSentenceSelector(SentenceSelector):
-    def __init__(self, corpus, preference, alpha=0.5, verbose=False):
-        SentenceSelector.__init__(self, corpus, preference, verbose)
-        assert alpha >= 0 and alpha <= 1
+    def __init__(self, preference, sentence_pair_model, alpha=0.5, strategy='mip-efm', verbose=False):
+        SentenceSelector.__init__(self, preference, verbose)
+        assert alpha >= 0. and alpha <= 1.
         self.alpha = alpha
+        self.sentence_pair_model = sentence_pair_model
+        self.strategy = strategy
 
-    def _preprocessing(self, user, item, candidates, simplifiedDemand):
+    def _preprocessing(self, user, item, candidates, demand):
         facilityDemands = [FacilityTypeDemand(
-            aspect, count, None) for aspect, count in simplifiedDemand.items()]
+            aspect, count, None) for aspect, count in demand.items()]
         # construct facilities & customers
         facilities = []
         customers = []
@@ -106,7 +86,7 @@ class MIPSentenceSelector(SentenceSelector):
             customers.append(Customer(*record))
             reviews.add((row['id'], row['reviewerID'], row['asin']))
         # compute costs base on tf-idf of sentences
-        costs = self._get_costs(facilities)
+        costs = self._compute_cost(facilities)
         # get companies
         companies = []
         aspect_vector = self.preference.get_aspect_vector(
@@ -120,26 +100,19 @@ class MIPSentenceSelector(SentenceSelector):
             companies.append(Company(reviewID, cost, None))
         return companies, facilities, customers, costs, facilityDemands
 
-    def _get_costs(self, facilities):
+    def _compute_cost(self, facilities):
         '''
         Number of customers = number of facilities (because facilities and customers are sentences)
         '''
         corpus = [facility.content for facility in facilities]
-        vectorizer = TfidfVectorizer()
-        X = vectorizer.fit_transform(corpus)
-        similarities = (1 + cosine_similarity(X, X)) / 2
-        costs = abs(1 - similarities)
-        return costs
+        return self.sentence_pair_model.compute_cost(corpus)
 
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
-
-        result = {'demand': simplifiedDemand, 'candidates': candidates}
+    def select(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
 
         if len(candidates) > 0:
             companies, facilities, customers, costs, facilityDemands = self._preprocessing(
-                user, item, candidates, simplifiedDemand)
+                user, item, candidates, demand)
             log_verbose = 'Normal' if self.verbose else 'Quiet'
             solution, selectedFacilities, selectedCompanies = solve_uflp_ext(
                 companies, facilities, customers, facilityDemands, costs, self.alpha, log_verbose)
@@ -166,15 +139,13 @@ class MIPSentenceSelector(SentenceSelector):
 
 
 class MIPNoAspectSentenceSelector(MIPSentenceSelector):
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
-        result = {'demand': simplifiedDemand, 'candidates': candidates}
+    def select(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
         if len(candidates) > 0:
             companies, facilities, customers, costs, _ = self._preprocessing(
-                user, item, candidates, simplifiedDemand)
+                user, item, candidates, demand)
             singleTypeFacilities = facilities.copy()
-            totalDemand = sum(simplifiedDemand.values())
+            totalDemand = sum(demand.values())
             singleTypeDemand = [FacilityTypeDemand(
                 DUMMY_ASPECT, totalDemand, None)]
             for i in range(len(facilities)):
@@ -208,9 +179,8 @@ class MIPNoAspectSentenceSelector(MIPSentenceSelector):
 
 
 class GreedySentenceSelector(MIPSentenceSelector):
-    def __init__(self, corpus, preference, alpha, strategy='greedy', verbose=False):
-        MIPSentenceSelector.__init__(self, corpus, preference, alpha, verbose)
-        self.strategy = strategy
+    def __init__(self, corpus, preference, contextualizer, sentence_pair_model, alpha, strategy='greedy', verbose=False):
+        MIPSentenceSelector.__init__(self, corpus, preference, contextualizer, sentence_pair_model, alpha, strategy, verbose)
 
     def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
         selectedFacilities = []
@@ -393,15 +363,13 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
         return solution, selectedFacilities, selectedCompanies
 
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
-        result = {'demand': simplifiedDemand, 'candidates': candidates}
+    def select(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
         if len(candidates) > 0:
             companies, facilities, customers, costs, _ = self._preprocessing(
-                user, item, candidates, simplifiedDemand)
+                user, item, candidates, demand)
             solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(
-                companies, facilities, customers, costs, simplifiedDemand)
+                companies, facilities, customers, costs, demand)
             result['selected_aspects'] = [
                 facilities[i].type for i in selectedFacilities]
             result['selected_sentences'] = [
@@ -418,13 +386,12 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
 
 class GreedyNoAspectSentenceSelector(GreedySentenceSelector):
-    def select(self, user, item, demand):
-        candidates, simplifiedDemand = self._getCandidatesForDemand(
-            user, item, demand)
+    def select(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
         companies, facilities, customers, costs, _ = self._preprocessing(
-            user, item, candidates, simplifiedDemand)
+            user, item, candidates, demand)
         singleTypeFacilities = facilities.copy()
-        totalDemand = sum(simplifiedDemand.values())
+        totalDemand = sum(demand.values())
         for i in range(len(facilities)):
             singleTypeFacilities[i] = Facility(
                 facilities[i].name, DUMMY_ASPECT, facilities[i].company, facilities[i].content, facilities[i].extra)
@@ -433,18 +400,9 @@ class GreedyNoAspectSentenceSelector(GreedySentenceSelector):
         singleTypeDemand = {DUMMY_ASPECT: totalDemand}
         solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(
             companies, singleTypeFacilities, customers, costs, singleTypeDemand)
-        selected_aspects = [facilities[i].type for i in selectedFacilities]
-
-        return {
-            'selected_sentences': [facilities[i].content for i in selectedFacilities],
-            'selected_reviews': [companies[i].name for i in selectedCompanies],
-            'selected_aspects': selected_aspects,
-            'opinion_positions': [int(facilities[i].extra[0]) for i in selectedFacilities],
-            'aspect_positions': [int(facilities[i].extra[1]) for i in selectedFacilities],
-            'solve_time': solution['solve_time'],
-            'objective_value': solution['objective_value'],
-            'objective_bound': None,
-            'objective_gap': None,
-            'demand': simplifiedDemand,
-            'candidates': candidates
-        }
+        result['selected_aspects'] = [facilities[i].type for i in selectedFacilities]
+        result['selected_reviews'] = [companies[i].name for i in selectedCompanies]
+        result['selected_sentences'] = [facilities[i].content for i in selectedFacilities]
+        result['solve_time'] = solution['solve_time']
+        result['objective_value'] = solution['objective_value']
+        return result

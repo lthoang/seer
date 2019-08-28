@@ -1,20 +1,9 @@
-"""
-input:
-    sentence
-    opinion position
-    aspect position
-    asc2v model
-output:
-    predicted opinion
-"""
-
 import argparse
 import pandas as pd
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from .model_reader import ModelReader
 from ..utils import to_one_hot, substitute_word
-from tqdm import tqdm
 from ..base_model.efm import EFMReader
 
 
@@ -54,48 +43,51 @@ class OpinionContextualizer():
         aspect_position = int(float(aspect_position))
         opinion_position = int(float(opinion_position))
         aspect = sentence[aspect_position]
-        aspect_index = self.aspect2index.get(aspect, self.aspect2index['<UNK>'])
+        aspect_index = self.aspect2index.get(
+            aspect, self.aspect2index['<UNK>'])
         aspect1hot = to_one_hot(aspect_index, self.n_aspect)
         score = self.preference.get_aspect_score(user, item, aspect)
         sentence_v = [self.word2index.get(word, self.word2index['<UNK>'])
                       for word in sentence]
         x = ([sentence_v], [opinion_position], [aspect1hot * score])
         similarity = cosine_similarity(
-            self.model_reader.model.get_context_vector(x), self.w_candidates).reshape(len(self.candidates))
+            self.model_reader.model.get_context_vector(x),
+            self.w_candidates).reshape(len(self.candidates))
         ranked_ids = (-similarity).argsort()[0:top_k]
         ranked_candidates = np.array(self.candidates).take(ranked_ids)
         return [self.index2word[idx] for idx in ranked_candidates]
 
 
-def contextualize(args):
-    df = pd.read_csv(args.input)
-    if args.debug:
-        df = df[0:100]
+def contextualize(df, contextualizer, top_k=10, verbose=False):
+    if len(df) > 0:
+        df = df.copy()
+        df['top k opinions'] = df.apply(lambda row:
+                                        contextualizer.get_ranked_opinions(
+                                            row['reviewerID'],
+                                            row['asin'],
+                                            row['sentence'],
+                                            row['aspect_pos'],
+                                            row['opinion_pos'], top_k=top_k), axis=1)
 
-    preference = EFMReader(args.preference_path)
-    contextualizer = OpinionContextualizer(
-        args.model_path, preference)
+        df['predicted opinion'] = df['top k opinions'].apply(lambda x: x[0])
 
-    tqdm.pandas(desc='Contextualizing')
-    df['top k opinions'] = df.progress_apply(lambda row:
-                                             contextualizer.get_ranked_opinions(row['reviewerID'],
-                                                                                row['asin'],
-                                                                                row['sentence'],
-                                                                                row['aspect_pos'],
-                                                                                row['opinion_pos']), axis=1)
+        df['original sentence'] = df['sentence']
 
-    tqdm.pandas(desc='Getting top opinion')
-    df['predicted opinion'] = df['top k opinions'].progress_apply(lambda x: x[0])
+        df['sentence'] = df.apply(lambda row:
+                                  substitute_word(
+                                      row['sentence'],
+                                      row['predicted opinion'],
+                                      row['opinion_pos']), axis=1)
 
-    df['original sentence'] = df['sentence']
-
-    tqdm.pandas(desc='Substituting opinion')
-    df['sentence'] = df.progress_apply(lambda row:
-                                       substitute_word(row['sentence'], row['predicted opinion'], row['opinion_pos']), axis=1)
-
-    print('Export to file')
-    df.to_csv(args.out, index=False)
+    return df
 
 
 if __name__ == '__name__':
-    contextualize(parse_arguments())
+    args = parse_arguments()
+    df = pd.read_csv(args.input)
+    if args.debug:
+        df = df[0:100]
+    preference = EFMReader(args.preference_path)
+    contextualizer = OpinionContextualizer(args.model_path, preference)
+    df = contextualize(df, contextualizer)
+    df.to_csv(args.out, index=False)

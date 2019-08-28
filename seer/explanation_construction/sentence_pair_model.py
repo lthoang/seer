@@ -1,0 +1,45 @@
+from ..base_model.sse import load_vocab, sse_reader, compute_cost
+from collections import OrderedDict
+
+
+class SentencePair:
+    def __init__(self):
+        pass
+
+    def compute_cost(self, sentences):
+        raise NotImplementedError
+
+
+class TfIdfSentencePair(SentencePair):
+    def __init__(self):
+        super().__init__()
+
+    def compute_cost(self, sentences):
+        from sklearn.metrics.pairwise import cosine_similarity
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        X = TfidfVectorizer().fit_transform(sentences)
+        similarities = (1 + cosine_similarity(X, X)) / 2
+        costs = abs(1 - similarities)
+        return costs
+
+
+class SSESentencePair(SentencePair):
+    def __init__(self, sse_model=None, tokens=None, word2id=None, batch_size=32):
+        super().__init__()
+        self.sse_model = sse_model
+        self.tokens, self.word2id = tokens, word2id
+        self.batch_size = batch_size
+
+    def compute_cost(self, sentences):
+        sentences = [sentence.split() for sentence in sentences]
+        from itertools import permutations
+        pairs = permutations(range(len(sentences)), 2)
+        sentence_pairs = [(sentences[i], sentences[j], 0)
+                          for i, j in pairs]
+        costs = compute_cost(sentence_pairs, self.sse_model,
+                             self.word2id, self.batch_size)
+        import numpy as np
+        result = np.ones((len(sentences), len(sentences)))
+        for idx, pair in enumerate(pairs):
+            result[pair[0], pair[1]] = costs[idx]
+        return result
