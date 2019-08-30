@@ -33,13 +33,14 @@ class SSESentencePair(SentencePair):
     def compute_cost(self, sentences):
         sentences = [sentence.split() for sentence in sentences]
         from itertools import permutations
-        pairs = permutations(range(len(sentences)), 2)
+        n_sentences = len(sentences)
+        pairs = [(i, j) for i, j in permutations(range(n_sentences), 2)]
         sentence_pairs = [(sentences[i], sentences[j], 0)
                           for i, j in pairs]
         costs = compute_cost(sentence_pairs, self.sse_model,
                              self.word2id, self.batch_size)
         import numpy as np
-        result = np.ones((len(sentences), len(sentences)))
-        for idx, pair in enumerate(pairs):
-            result[pair[0], pair[1]] = costs[idx]
+        result = np.ones((n_sentences, n_sentences)) - np.eye(n_sentences)
+        for idx, (i, j) in enumerate(pairs):
+            result[i, j] = costs[idx]
         return result
