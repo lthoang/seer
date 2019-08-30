@@ -81,8 +81,6 @@ SENTENCE_SELECTION_OUTPUT_HEADER = [
     'sentences',
     'aspects',
     'demand',
-    'aspect positions',
-    'opinion positions',
     'selected reviews',
     'n_review',
     'n_sentence',
@@ -193,7 +191,11 @@ def select_sentences(args):
                 demand = Counter(aspects)
                 candidates, demand = get_candidates(corpus, user, item, demand, simplify=True)
                 if 'contextualized' in args.strategy:
+                    candidates = candidates.copy()
+                    candidates['original reviewerID'] = candidates['reviewerID']
+                    candidates['reviewerID'] = user
                     candidates = contextualize(candidates, contextualizer, top_k=10)
+                    candidates['reviewerID'] = candidates['original reviewerID']
 
                 if args.debug:
                     candidates_path = os.path.join(args.debug_path, '{}-{}.csv'.format(user, item))
