@@ -8,7 +8,7 @@ import warnings
 
 
 class EFMReader:
-    def __init__(self, input_path=None, alpha=0.85, num_most_cared_aspects=15, rating_scale=5):
+    def __init__(self, input_path=None, alpha=0.85, num_most_cared_aspects=15, rating_scale=5, verbose=False):
         self.uid_map = load_dict(os.path.join(input_path, 'uid_map'), sep=',')
         self.iid_map = load_dict(os.path.join(input_path, 'iid_map'), sep=',')
         self.aspect_id_map = load_dict(
@@ -22,6 +22,9 @@ class EFMReader:
         self.n_cared_aspects = num_most_cared_aspects
         self.rating_scale = rating_scale
         self.id2aspect = {v: k for k, v in self.aspect_id_map.items()}
+        self.verbose = verbose
+        if self.verbose:
+            print('Load EFM from %s' % input_path)
 
     @property
     def num_items(self):

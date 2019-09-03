@@ -8,6 +8,8 @@ from nltk.stem.porter import PorterStemmer
 from math import exp
 import csv
 import json
+from ast import literal_eval
+
 
 OPINION_EXP = re.compile(r'(.*)<o>(.*?)</o>(.*)')
 ASPECT_EXP = re.compile(r'(.*)<f>(.*?)</f>(.*)')
@@ -290,3 +292,7 @@ def substitute_word(sentence, new_word, position):
     sentence = sentence.split()
     sentence[position] = new_word
     return ' '.join(sentence)
+
+
+def convert_str_to_list(cell):
+    return literal_eval(cell)

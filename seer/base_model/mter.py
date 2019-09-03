@@ -339,7 +339,7 @@ class MTER():
 
 
 class MTERReader():
-    def __init__(self, input_path='./data/mter_result', case=5):
+    def __init__(self, input_path='./data/mter_result', case=5, verbose=False):
         self.user2index = load_dict(
             os.path.join(input_path, USER_DICT_FILENAME))
         self.item2index = load_dict(
@@ -377,6 +377,9 @@ class MTERReader():
         self.F_task2_i = np.concatenate((self.F0, self.F3), axis=1)
         self.W_task2_u = np.concatenate((self.W0, self.W1), axis=1)
         self.W_task2_i = np.concatenate((self.W0, self.W2), axis=1)
+        self.verbose = verbose
+        if self.verbose:
+            print('Load MTER from %s' % input_path)
 
     def get_aspect_vector(self, raw_uid, raw_iid):
         user_id = self.user2index.get(raw_uid)
