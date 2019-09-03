@@ -14,7 +14,7 @@ class TfIdfSentencePair(SentencePair):
     def __init__(self):
         super().__init__()
 
-    def compute_cost(self, sentences):
+    def compute_cost(self, sentences, pairs=None):
         from sklearn.metrics.pairwise import cosine_similarity
         from sklearn.feature_extraction.text import TfidfVectorizer
         X = TfidfVectorizer().fit_transform(sentences)
@@ -30,11 +30,12 @@ class SSESentencePair(SentencePair):
         self.tokens, self.word2id = tokens, word2id
         self.batch_size = batch_size
 
-    def compute_cost(self, sentences):
+    def compute_cost(self, sentences, pairs=None):
         sentences = [sentence.split() for sentence in sentences]
         from itertools import permutations
         n_sentences = len(sentences)
-        pairs = [(i, j) for i, j in permutations(range(n_sentences), 2)]
+        pairs = [(i, j)
+                 for i, j in permutations(range(n_sentences), 2)] if pairs is None else pairs
         sentence_pairs = [(sentences[i], sentences[j], 0)
                           for i, j in pairs]
         costs = compute_cost(sentence_pairs, self.sse_model,

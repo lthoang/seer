@@ -7,7 +7,7 @@ from ..common.random_seed import set_random_seed
 from .uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
-from itertools import chain, combinations, permutations
+from itertools import chain, combinations
 from collections import Counter
 from tqdm import tqdm
 from summa import summarizer

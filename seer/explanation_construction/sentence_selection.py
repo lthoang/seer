@@ -111,6 +111,16 @@ def get_candidates(corpus, user, item, demand, simplify=True):
                 simplifiedDemand[aspect] = nAvailAspectSentences
     return candidates, simplifiedDemand
 
+
+def contextualize_candidate_sentences(candidates, user, contextualizer, top_k=10):
+    candidates = candidates.copy()
+    candidates['original reviewerID'] = candidates['reviewerID']
+    candidates['reviewerID'] = user
+    candidates = contextualize(candidates, contextualizer, top_k=top_k)
+    candidates['reviewerID'] = candidates['original reviewerID']
+    return candidates
+
+
 def select_sentences(args):
     if args.random_seed:
         set_random_seed(args.random_seed)
@@ -191,11 +201,7 @@ def select_sentences(args):
                 demand = Counter(aspects)
                 candidates, demand = get_candidates(corpus, user, item, demand, simplify=True)
                 if 'contextualized' in args.strategy:
-                    candidates = candidates.copy()
-                    candidates['original reviewerID'] = candidates['reviewerID']
-                    candidates['reviewerID'] = user
-                    candidates = contextualize(candidates, contextualizer, top_k=10)
-                    candidates['reviewerID'] = candidates['original reviewerID']
+                    candidates = contextualize_candidate_sentences(candidates, user, contextualizer)
 
                 if args.debug:
                     candidates_path = os.path.join(args.debug_path, '{}-{}.csv'.format(user, item))

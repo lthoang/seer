@@ -169,9 +169,7 @@ def pack_for_rnn_seq(inputs, lengths):
     :return:
     """
     _, sorted_indices = lengths.sort()
-    '''
-		Reverse to decreasing order
-	'''
+    # Reverse to decreasing order
     r_index = reversed(list(sorted_indices))
 
     s_inputs_list = []
@@ -290,9 +288,6 @@ def pack_to_matching_matrix(s1, s2, cat_only=[False, False]):
                             torch.abs(expanded_p_s1 - expanded_p_s2),
                             expanded_p_s1 * expanded_p_s2), dim=3)
 
-    # matrix = torch.cat((expanded_p_s1,
-    #                     expanded_p_s2), dim=3)
-
     return matrix
 
 
@@ -383,13 +378,5 @@ def text_conv1d(inputs, l1, conv_filter=nn.Linear, k_size=None, dropout=None, li
             out_list.append(out[start:start + l1[b_i]])
 
         start = start + l1[b_i]
-
-    # max_out_list = []
-    # for b_i in range(batch_size):
-    #     max_out, _ = torch.max(out_list[b_i], dim=0)
-    #     max_out_list.append(max_out)
-    # max_out = torch.cat(max_out_list, 0)
-    #
-    # print(out_list)
 
     return out_list
