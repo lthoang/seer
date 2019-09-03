@@ -22,7 +22,6 @@ import traceback
 import pandas as pd
 import numpy as np
 import multiprocessing as mp
-
 from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
                                 MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
 
@@ -211,19 +210,20 @@ def select_sentences(args):
 
                 result = selector.select(user, item, demand, candidates)
                 totalTime = time.time() - startTime
+                selected_sentences = result.get('selected_sentences', [])
                 record = {
                     'reviewerID': user,
                     'asin': item,
                     'id': reviewID,
-                    'selected sentences': result.get('selected_sentences'),
-                    'sentences': ' . '.join(result.get('selected_sentences', [])),
+                    'selected sentences': selected_sentences,
+                    'sentences': ' . '.join(selected_sentences),
                     'aspects': array2string(result.get('selected_aspects')),
                     'demand': ','.join(['{}={}'.format(aspect, count) for aspect, count in result.get('demand').items()]),
                     'selected reviews': result.get('selected_reviews'),
                     'n_review': len(set(result['candidates']['id'])),
                     'n_sentence': len(result['candidates']),
-                    'n_selected_reviews': len(result.get('selected_reviews', [])),
-                    'n_selected_sentences': len(result.get('selected_sentences', [])),
+                    'n_selected_reviews': len(selected_sentences),
+                    'n_selected_sentences': len(selected_sentences),
                     'solve time': result.get('solve_time'),
                     'total time': totalTime,
                     'objective value': result.get('objective_value'),

@@ -1,25 +1,10 @@
 from ..utils import *
-from ..common.defs import *
-from ..base_model.efm import EFMReader
-from ..base_model.mter import MTERReader
-from ..opinion_contextualization.opinion_contextualization import OpinionContextualizer
-from ..common.random_seed import set_random_seed
 from .uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.feature_extraction.text import TfidfVectorizer
 from itertools import chain, combinations
-from collections import Counter
-from tqdm import tqdm
 from summa import summarizer
-import os
-import csv
-import sys
 import time
-import argparse
-import traceback
-import pandas as pd
 import numpy as np
-import multiprocessing as mp
 
 
 DUMMY_ASPECT = '<DUM>'
@@ -27,8 +12,7 @@ EPS = 1e-9
 
 
 class SentenceSelector():
-    def __init__(self, preference=None, verbose=False):
-        self.preference = preference
+    def __init__(self, verbose=False):
         self.verbose = verbose
 
     def select(self, user, item, demand, candidates):
@@ -42,8 +26,7 @@ class TextRankSentenceSelector(SentenceSelector):
         if len(candidates) > 0:
             curTime = time.time()
 
-            sentence_df = self.corpus[self.corpus['asin'] == item]
-            sentences = sentence_df['sentence'].tolist()
+            sentences = candidates['sentence'].tolist()
             totalDemand = sum(demand.values())
             totalSentences = len(sentences)
             ratio = 1. * totalDemand / totalSentences + EPS
@@ -51,7 +34,7 @@ class TextRankSentenceSelector(SentenceSelector):
             sentences = [s.strip()
                         for s in summary.strip().split('.') if len(s) > 0]
 
-            for _, row in sentence_df.iterrows():
+            for _, row in candidates.iterrows():
                 if row['sentence'] in sentences:
                     if result['selected_sentences'].count(row['sentence']) >= sentences.count(row['sentence']):
                         continue
@@ -66,9 +49,10 @@ class TextRankSentenceSelector(SentenceSelector):
 
 class MIPSentenceSelector(SentenceSelector):
     def __init__(self, preference, sentence_pair_model, alpha=0.5, strategy='mip-efm', verbose=False):
-        SentenceSelector.__init__(self, preference, verbose)
+        SentenceSelector.__init__(self, verbose)
         assert alpha >= 0. and alpha <= 1.
         self.alpha = alpha
+        self.preference = preference
         self.sentence_pair_model = sentence_pair_model
         self.strategy = strategy
 
@@ -179,8 +163,8 @@ class MIPNoAspectSentenceSelector(MIPSentenceSelector):
 
 
 class GreedySentenceSelector(MIPSentenceSelector):
-    def __init__(self, corpus, preference, contextualizer, sentence_pair_model, alpha, strategy='greedy', verbose=False):
-        MIPSentenceSelector.__init__(self, corpus, preference, contextualizer, sentence_pair_model, alpha, strategy, verbose)
+    def __init__(self, preference, sentence_pair_model, alpha, strategy='greedy', verbose=False):
+        MIPSentenceSelector.__init__(self, preference, sentence_pair_model, alpha, strategy, verbose)
 
     def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
         selectedFacilities = []
