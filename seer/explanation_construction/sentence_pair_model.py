@@ -3,16 +3,18 @@ from collections import OrderedDict
 
 
 class SentencePair:
-    def __init__(self):
-        pass
+    def __init__(self, verbose=False):
+        self.verbose = verbose
+        if self.verbose:
+            print('Init %s' % self.__class__.__name__)
 
     def compute_cost(self, sentences):
         raise NotImplementedError
 
 
 class TfIdfSentencePair(SentencePair):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, verbose=False):
+        super().__init__(verbose)
 
     def compute_cost(self, sentences, pairs=None):
         from sklearn.metrics.pairwise import cosine_similarity
@@ -24,8 +26,8 @@ class TfIdfSentencePair(SentencePair):
 
 
 class SSESentencePair(SentencePair):
-    def __init__(self, sse_model=None, tokens=None, word2id=None, batch_size=32):
-        super().__init__()
+    def __init__(self, sse_model=None, tokens=None, word2id=None, batch_size=32, verbose=False):
+        super().__init__(verbose)
         self.sse_model = sse_model
         self.tokens, self.word2id = tokens, word2id
         self.batch_size = batch_size

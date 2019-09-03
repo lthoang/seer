@@ -118,7 +118,7 @@ class ESIM(nn.Module):
 
     def __init__(self, num_units, num_classes, vocab_size, embedding_size, pretrained_emb,
                  training=True, project_input=True,
-                 use_intra_attention=False, distance_biases=10, max_sentence_length=30):
+                 use_intra_attention=False, distance_biases=10, max_sentence_length=30, verbose=False):
         """
         Create the model based on MLP networks.
 
@@ -159,6 +159,9 @@ class ESIM(nn.Module):
                                                     nn.Dropout(p=0.5), nn.Linear(num_units, num_classes))
 
         self.init_weight()
+        self.verbose = verbose
+        if self.verbose:
+            print('Init %s' % self.__class__.__name__)
 
     def ortho_weight(self):
         """

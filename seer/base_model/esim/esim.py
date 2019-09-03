@@ -100,11 +100,12 @@ def prepare_data(seqs_x, seqs_y, labels, maxlen=None):
     return x, x_mask, y, y_mask, l
 
 
-def esim_reader(model_path, num_units, num_classes, n_vocab, embedding_size, pretrained_emb):
+def esim_reader(model_path, num_units, num_classes, n_vocab, embedding_size, pretrained_emb, verbose=False):
     model = ESIM(num_units, num_classes, n_vocab,
-                 embedding_size, pretrained_emb)
+                 embedding_size, pretrained_emb, verbose)
     if torch.cuda.is_available():
-        print('CUDA is available!')
+        if verbose:
+            print('CUDA is available!')
         model.load_state_dict(torch.load(model_path))
         model.eval()
         model.cuda()
@@ -126,7 +127,7 @@ def init_pretrained_embedding(word2id, n_vocab, embedding_path, wv_type, unit=30
     return pretrained_emb
 
 
-def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, unit=300, batch_size=128, max_length=500, seed=6):
+def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
     if seed is not None:
         torch.manual_seed(seed)
 
@@ -158,7 +159,7 @@ def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, uni
                          shuffle=False)
 
     criterion = torch.nn.CrossEntropyLoss()
-    model = ESIM(unit, NUM_CLASS, n_vocab, unit, pretrained_emb)
+    model = ESIM(unit, NUM_CLASS, n_vocab, unit, pretrained_emb, verbose)
     if torch.cuda.is_available():
         model = model.cuda()
         criterion = criterion.cuda()
@@ -286,7 +287,7 @@ def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, uni
               str(timedelta(seconds=elapsed_time)))
 
 
-def evaluate(indir, vocab_path, embedding_path, model_path, unit=300, batch_size=128, max_length=500, seed=6):
+def evaluate(indir, vocab_path, embedding_path, model_path, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
     if seed is not None:
         torch.manual_seed(seed)
     word2id, n_vocab = load_vocab(vocab_path)
@@ -303,7 +304,7 @@ def evaluate(indir, vocab_path, embedding_path, model_path, unit=300, batch_size
                         shuffle=False)
 
     model = esim_reader(model_path, unit, NUM_CLASS,
-                        n_vocab, unit, pretrained_emb)
+                        n_vocab, unit, pretrained_emb, verbose)
 
     n_done = 0
     n_correct = 0

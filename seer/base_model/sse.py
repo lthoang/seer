@@ -36,7 +36,7 @@ def parse_arguments():
 
 
 class StackBiLSTMMaxout(nn.Module):
-    def __init__(self, h_size, v_size=10, d=300, mlp_d=1600, dropout_r=0.1, max_l=60, num_class=2):
+    def __init__(self, h_size, v_size=10, d=300, mlp_d=1600, dropout_r=0.1, max_l=60, num_class=2, verbose=False):
         super(StackBiLSTMMaxout, self).__init__()
         self.Embd = nn.Embedding(v_size, d)
 
@@ -59,6 +59,9 @@ class StackBiLSTMMaxout(nn.Module):
         self.classifier = nn.Sequential(*[self.mlp_1, nn.ReLU(), nn.Dropout(dropout_r),
                                           self.mlp_2, nn.ReLU(), nn.Dropout(dropout_r),
                                           self.sm])
+        self.verbose = verbose
+        if self.verbose:
+            print('Init %s' % self.__class__.__name__)
 
     def display(self):
         for param in self.parameters():
@@ -162,7 +165,7 @@ def load_vocab(vocab_path):
     return tokens, word2id
 
 
-def sse_reader(model_path, tokens, word2id, seed=6):
+def sse_reader(model_path, tokens, word2id, seed=6, verbose=False):
     torch.manual_seed(seed)
 
     model = StackBiLSTMMaxout(h_size=[512, 1024, 2048],
@@ -171,10 +174,12 @@ def sse_reader(model_path, tokens, word2id, seed=6):
                               mlp_d=1600,
                               dropout_r=0.1,
                               max_l=60,
-                              num_class=NUM_CLASS)
+                              num_class=NUM_CLASS,
+                              verbose=verbose)
 
     if torch.cuda.is_available():
-        print('CUDA is available!')
+        if verbose:
+            print('CUDA is available!')
         model.load_state_dict(torch.load(model_path))
         model.eval()
         model.cuda()

@@ -24,6 +24,7 @@ import numpy as np
 import multiprocessing as mp
 from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
                                 MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
+from .review_selector import (ComprehensiveReviewSelector)
 
 
 def parse_arguments():
@@ -46,20 +47,22 @@ def parse_arguments():
                                                      'mip-efm-sse', 'mip-mter-sse',
                                                      'contextualized-mip-efm-sse', 'contextualized-mip-mter-sse',
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
-                                                     'textrank'])
+                                                     'textrank',
+                                                     'review-selection-comprehensive',
+                                                     'review-selection-characteristic',
+                                                     'review-selection-comprehensive-characteristic',
+                                                     ])
     parser.add_argument('-a', '--alpha', type=float, default=0.5,
                         help='Trace off factor between open review cost and representative sentence cost')
+    parser.add_argument('-p', '--preference_dir', type=str,
+                        default='data/efm_result', help='Preference path')
     parser.add_argument('-sse', '--sse_model_path', type=str,
                         help='Path to SSE Model')
     parser.add_argument('--sse_vocab', type=str,
                         help='Path to vocabulary file of SSE Model')
     parser.add_argument('--sse_batch_size', type=int, default=32,
                         help='Path to vocabulary file of SSE Model')
-    parser.add_argument('-efm', '--efm_dir', type=str,
-                        default='data/efm_result')
-    parser.add_argument('-mter', '--mter_dir', type=str,
-                        default='data/mter_result')
-    parser.add_argument('-model', '--model_path', type=str,
+    parser.add_argument('-m', '--contextualizer_path', type=str,
                         default='result/model.params')
     parser.add_argument('-rs', '--random_seed', type=int,
                         default=None, help='Random seed value')
@@ -97,18 +100,18 @@ def get_candidates(corpus, user, item, demand, simplify=True):
     aspects = [aspect for aspect, count in demand.items() if count > 0]
     if simplify:
         candidates = corpus[(corpus['asin'] == item) &
-                                     (corpus['aspect'].isin(aspects))]
+                            (corpus['aspect'].isin(aspects))]
     else:
         candidates = corpus
-    simplifiedDemand = {}
+    simplified_demand = {}
     for aspect, count in demand.items():
         if count > 0:
-            nAvailAspectSentences = len(candidates[candidates['aspect'] == aspect])
-            if nAvailAspectSentences >= count:
-                simplifiedDemand[aspect] = count
-            elif nAvailAspectSentences > 0:
-                simplifiedDemand[aspect] = nAvailAspectSentences
-    return candidates, simplifiedDemand
+            n_avail_sentences = len(candidates[candidates['aspect'] == aspect])
+            if n_avail_sentences >= count:
+                simplified_demand[aspect] = count
+            elif n_avail_sentences > 0:
+                simplified_demand[aspect] = n_avail_sentences
+    return candidates, simplified_demand
 
 
 def contextualize_candidate_sentences(candidates, user, contextualizer, top_k=10):
@@ -120,43 +123,53 @@ def contextualize_candidate_sentences(candidates, user, contextualizer, top_k=10
     return candidates
 
 
-def select_sentences(args):
-    if args.random_seed:
-        set_random_seed(args.random_seed)
+def get_preference(preference_dir, preference_type='efm', verbose=False):
+    if 'mter' in preference_type:
+        return MTERReader(preference_dir, verbose=verbose)
+    elif 'efm' in preference_type:
+        return EFMReader(preference_dir, verbose=verbose)
 
-    if 'mter' in args.strategy:
-        preference = MTERReader(args.mter_dir)
-    elif 'efm' in args.strategy:
-        preference = EFMReader(args.efm_dir)
+
+def get_generator(args):
+    preference_type = 'efm' if 'efm' in args.strategy else 'mter'
+    preference = get_preference(args.preference_dir, preference_type, args.verbose)
 
     if 'sse' in args.strategy:
         tokens, word2id = load_vocab(args.sse_vocab)
-        sse_model = sse_reader(args.sse_model_path, tokens, word2id)
+        sse_model = sse_reader(args.sse_model_path, tokens, word2id, verbose=args.verbose)
         sentence_pair_model = SSESentencePair(
-            sse_model=sse_model, tokens=tokens, word2id=word2id, batch_size=args.sse_batch_size)
+            sse_model=sse_model, tokens=tokens, word2id=word2id, batch_size=args.sse_batch_size, verbose=args.verbose)
     else:
-        sentence_pair_model = TfIdfSentencePair()
+        sentence_pair_model = TfIdfSentencePair(args.verbose)
 
     if 'contextualized' in args.strategy:
-        contextualizer = OpinionContextualizer(args.model_path, preference)
+        contextualizer = OpinionContextualizer(args.contextualizer_path, preference, verbose=args.verbose)
     else:
         contextualizer = None
 
     if 'textrank' in args.strategy:
-        selector = TextRankSentenceSelector(args.verbose)
+        generator = TextRankSentenceSelector(args.verbose)
     elif 'greedy' in args.strategy:
         if 'no-aspect' in args.strategy:
-            selector = GreedyNoAspectSentenceSelector(
+            generator = GreedyNoAspectSentenceSelector(
                 preference, sentence_pair_model, args.alpha, args.strategy, args.verbose)
         else:
-            selector = GreedySentenceSelector(
+            generator = GreedySentenceSelector(
                 preference, sentence_pair_model, args.alpha, args.strategy, args.verbose)
     elif 'mip-no-aspect' in args.strategy:
-        selector = MIPNoAspectSentenceSelector(
+        generator = MIPNoAspectSentenceSelector(
             preference, sentence_pair_model, args.alpha, args.verbose)
     elif 'mip' in args.strategy:
-        selector = MIPSentenceSelector(
+        generator = MIPSentenceSelector(
             preference, sentence_pair_model, args.alpha, args.verbose)
+
+    return generator, contextualizer
+
+def generate_explanations(args):
+    if args.random_seed:
+        set_random_seed(args.random_seed)
+
+    generator, contextualizer = get_generator(args)
 
     corpus = pd.read_csv(args.input_path)
     corpus = corpus.reset_index()
@@ -196,21 +209,26 @@ def select_sentences(args):
         writer.writeheader()
         for user, item, reviewID, aspects in tqdm(zip(target['reviewerID'], target['asin'], target['id'], target['aspects']), total=len(target)):
             try:
-                startTime = time.time()
+                start_time = time.time()
                 demand = Counter(aspects)
-                candidates, demand = get_candidates(corpus, user, item, demand, simplify=True)
+                candidates, demand = get_candidates(corpus,
+                                                    user, item, demand, simplify=True)
                 if 'contextualized' in args.strategy:
-                    candidates = contextualize_candidate_sentences(candidates, user, contextualizer)
+                    candidates = contextualize_candidate_sentences(candidates,
+                                                                   user, contextualizer)
 
                 if args.debug:
-                    candidates_path = os.path.join(args.debug_path, '{}-{}.csv'.format(user, item))
+                    candidates_path = os.path.join(args.debug_path,
+                                                   '{}-{}.csv'.format(user, item))
                     if args.verbose:
                         print('Export candidates to {}'.format(candidates_path))
                     candidates.to_csv(candidates_path, index=False)
 
-                result = selector.select(user, item, demand, candidates)
-                totalTime = time.time() - startTime
+                result = generator.generate(user, item, demand, candidates)
+
+                total_time = time.time() - start_time
                 selected_sentences = result.get('selected_sentences', [])
+                selected_reviews = result.get('selected_reviews', [])
                 record = {
                     'reviewerID': user,
                     'asin': item,
@@ -219,13 +237,13 @@ def select_sentences(args):
                     'sentences': ' . '.join(selected_sentences),
                     'aspects': array2string(result.get('selected_aspects')),
                     'demand': ','.join(['{}={}'.format(aspect, count) for aspect, count in result.get('demand').items()]),
-                    'selected reviews': result.get('selected_reviews'),
+                    'selected reviews': selected_reviews,
                     'n_review': len(set(result['candidates']['id'])),
                     'n_sentence': len(result['candidates']),
-                    'n_selected_reviews': len(selected_sentences),
+                    'n_selected_reviews': len(selected_reviews),
                     'n_selected_sentences': len(selected_sentences),
                     'solve time': result.get('solve_time'),
-                    'total time': totalTime,
+                    'total time': total_time,
                     'objective value': result.get('objective_value'),
                     'objective bound': result.get('objective_bound'),
                     'objective gap': result.get('objective_gap')
@@ -236,7 +254,6 @@ def select_sentences(args):
                     print('Done export for user %s item %s' %
                           (user, item), 'result', record)
             except Exception:
-                import pdb; pdb.set_trace()
                 exc_type, exc_value, exc_traceback = sys.exc_info()
                 print('*** print_tb:')
                 traceback.print_tb(exc_traceback, limit=1, file=sys.stdout)
@@ -248,4 +265,4 @@ def select_sentences(args):
 
 
 if __name__ == '__main__':
-    select_sentences(parse_arguments())
+    generate_explanations(parse_arguments())

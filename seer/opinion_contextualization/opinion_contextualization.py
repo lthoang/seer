@@ -11,7 +11,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--input', type=str, default='data/train.csv',
                         help='Input file that you want to contextualized opinion word')
-    parser.add_argument('-p', '--preference_path', type=str, default='data/efm_result',
+    parser.add_argument('-p', '--preference_dir', type=str, default='data/efm_result',
                         help='Base model for getting user aspect preference score')
     parser.add_argument('-m', '--model_path', type=str,
                         default='result/model.params', help='ASC2V model file path')
@@ -23,7 +23,7 @@ def parse_arguments():
 
 
 class OpinionContextualizer():
-    def __init__(self, model_path, preference):
+    def __init__(self, model_path, preference, verbose=False):
         self.model_reader = ModelReader(model_path, -1)
         assert 'asc2v' in self.model_reader.params['model_type']
         opinion2index = self.model_reader.opinion2index
@@ -37,6 +37,9 @@ class OpinionContextualizer():
                            for k, v in self.word2index.items()}
         self.n_aspect = max(self.aspect2index.values()) + 1
         self.preference = preference
+        self.verbose = verbose
+        if self.verbose:
+            print('Init OpinionContextualizer from %s' % model_path)
 
     def get_ranked_opinions(self, user, item, sentence, aspect_position, opinion_position, top_k=10):
         sentence = sentence.split()
@@ -87,7 +90,7 @@ if __name__ == '__name__':
     df = pd.read_csv(args.input)
     if args.debug:
         df = df[0:100]
-    preference = EFMReader(args.preference_path)
+    preference = EFMReader(args.preference_dir)
     contextualizer = OpinionContextualizer(args.model_path, preference)
     df = contextualize(df, contextualizer)
     df.to_csv(args.out, index=False)
