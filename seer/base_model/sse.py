@@ -192,12 +192,10 @@ def sse_reader(model_path, tokens, word2id, seed=6, verbose=False):
 def compute_cost(data, model, word2id, batch_size=32, verbose=False):
     costs = OrderedDict()  # [(id, cost)]
 
-    test_batch_i = 0
-    pred = []
-    gold = []
-    while test_batch_i < len(data):
+    batch_i = 0
+    while batch_i < len(data):
         left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
-            data, test_batch_i, test_batch_i+batch_size, word2id)
+            data, batch_i, batch_i+batch_size, word2id)
         left_sents = torch.transpose(left_sents, 0, 1)
         right_sents = torch.transpose(right_sents, 0, 1)
         output = model(left_sents, lsize_list, right_sents, rsize_list)
@@ -207,7 +205,7 @@ def compute_cost(data, model, word2id, batch_size=32, verbose=False):
             costs[test_batch_i + i] = result[i][0]
         test_batch_i += len(labels)
         if verbose:
-            print('Processed: {}'.format(test_batch_i))
+            print('Processed: {}'.format(batch_i))
     return costs
 
 

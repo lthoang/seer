@@ -116,7 +116,7 @@ class ESIM(nn.Module):
             without any recurrent structure.
     """
 
-    def __init__(self, num_units, num_classes, vocab_size, embedding_size, pretrained_emb,
+    def __init__(self, num_units, num_classes, vocab_size, embedding_size, pretrained_emb=None,
                  training=True, project_input=True,
                  use_intra_attention=False, distance_biases=10, max_sentence_length=30, verbose=False):
         """

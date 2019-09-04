@@ -3,10 +3,22 @@ import numpy
 import random
 import math
 
+
 def fopen(filename, mode='r'):
     if filename.endswith('.gz'):
         return gzip.open(filename, mode)
     return open(filename, mode)
+
+
+def transform(sentence, word2id, n_vocab):
+    sentence.insert(0, '_BOS_')
+    sentence.append('_EOS_')
+    sentence = [word2id[w] if w in word2id else 1
+                for w in sentence]
+    if n_vocab > 0:
+        sentence = [w if w < n_vocab else 1 for w in sentence]
+    return sentence
+
 
 class TextIterator:
     """Simple Bitext iterator."""
@@ -107,23 +119,13 @@ class TextIterator:
                 except IndexError:
                     break
 
-                ss.insert(0, '_BOS_')
-                ss.append('_EOS_')
-                ss = [self.word2id[w] if w in self.word2id else 1
-                      for w in ss]
-                if self.n_vocab > 0:
-                    ss = [w if w < self.n_vocab else 1 for w in ss]
+                ss = transform(ss, self.word2id, self.n_vocab)
 
                 # read from source file and map to word index
                 tt = self.target_buffer.pop(0)
-                tt.insert(0, '_BOS_')
-                tt.append('_EOS_')
-                tt = [self.word2id[w] if w in self.word2id else 1
-                      for w in tt]
-                if self.n_vocab > 0:
-                    tt = [w if w < self.n_vocab else 1 for w in tt]
+                tt = transform(tt, self.word2id, self.n_vocab)
 
-                # read label 
+                # read label
                 ll = self.label_buffer.pop(0)
 
                 source.append(ss)

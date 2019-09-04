@@ -91,7 +91,16 @@ class MIPSentenceSelector(SentenceSelector):
         Number of customers = number of facilities (because facilities and customers are sentences)
         '''
         corpus = [facility.content for facility in facilities]
-        return self.sentence_pair_model.compute_cost(corpus)
+        type2ids = {}
+        for idx, facitity in enumerate(facilities):
+            ids = type2ids.setdefault(facitity.type, [])
+            ids.append(idx)
+        pairs = [(i, j)
+                 for ids in type2ids.values()
+                 for i in ids
+                 for j in ids
+                 if i != j]
+        return self.sentence_pair_model.compute_cost(corpus, pairs)
 
     def generate(self, user, item, demand, candidates):
         result = {'demand': demand, 'candidates': candidates}

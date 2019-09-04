@@ -1,15 +1,13 @@
-from ..utils import *
-from ..common.defs import *
+from ..utils import array2string
 from ..base_model.efm import EFMReader
 from ..base_model.mter import MTERReader
-from ..base_model.sse import load_vocab, sse_reader
+from ..base_model import sse
+from ..base_model import esim
 from ..opinion_contextualization.opinion_contextualization import OpinionContextualizer, contextualize
 from ..common.random_seed import set_random_seed
-from .sentence_pair_model import SSESentencePair, TfIdfSentencePair
+from .sentence_pair_model import SSESentencePair, ESIMSentencePair, TfIdfSentencePair
 from .uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
 from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.feature_extraction.text import TfidfVectorizer
-from itertools import chain, combinations, permutations
 from collections import Counter
 from tqdm import tqdm
 from summa import summarizer
@@ -46,6 +44,8 @@ def parse_arguments():
                                                      'contextualized-mip-efm', 'contextualized-mip-mter',
                                                      'mip-efm-sse', 'mip-mter-sse',
                                                      'contextualized-mip-efm-sse', 'contextualized-mip-mter-sse',
+                                                     'mip-efm-esim', 'mip-mter-esim',
+                                                     'contextualized-mip-efm-esim', 'contextualized-mip-mter-esim',
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
                                                      'textrank',
                                                      'review-selection-comprehensive',
@@ -56,12 +56,12 @@ def parse_arguments():
                         help='Trace off factor between open review cost and representative sentence cost')
     parser.add_argument('-p', '--preference_dir', type=str,
                         default='data/efm_result', help='Preference path')
-    parser.add_argument('-sse', '--sse_model_path', type=str,
+    parser.add_argument('-pm', '--sentence_pair_model_path', type=str,
                         help='Path to SSE Model')
-    parser.add_argument('--sse_vocab', type=str,
-                        help='Path to vocabulary file of SSE Model')
-    parser.add_argument('--sse_batch_size', type=int, default=32,
-                        help='Path to vocabulary file of SSE Model')
+    parser.add_argument('--pm_vocab', type=str,
+                        help='Path to vocabulary file of input sentence pair model')
+    parser.add_argument('--pm_batch_size', type=int, default=32,
+                        help='Path to vocabulary file of sentence pair model')
     parser.add_argument('-m', '--contextualizer_path', type=str,
                         default='result/model.params')
     parser.add_argument('-rs', '--random_seed', type=int,
@@ -130,46 +130,50 @@ def get_preference(preference_dir, preference_type='efm', verbose=False):
         return EFMReader(preference_dir, verbose=verbose)
 
 
-def get_generator(args):
-    preference_type = 'efm' if 'efm' in args.strategy else 'mter'
-    preference = get_preference(args.preference_dir, preference_type, args.verbose)
-
-    if 'sse' in args.strategy:
-        tokens, word2id = load_vocab(args.sse_vocab)
-        sse_model = sse_reader(args.sse_model_path, tokens, word2id, verbose=args.verbose)
-        sentence_pair_model = SSESentencePair(
-            sse_model=sse_model, tokens=tokens, word2id=word2id, batch_size=args.sse_batch_size, verbose=args.verbose)
+def get_sentence_pair_model(model_path, model_type, vocab_path, batch_size, verbose):
+    if 'sse' in model_type:
+        return SSESentencePair(model_path, vocab_path,
+                               batch_size=batch_size, verbose=verbose)
+    elif 'esim' in model_type:
+        return ESIMSentencePair(model_path, vocab_path,
+                                batch_size=batch_size, verbose=verbose)
     else:
-        sentence_pair_model = TfIdfSentencePair(args.verbose)
+        return TfIdfSentencePair(verbose)
 
-    if 'contextualized' in args.strategy:
-        contextualizer = OpinionContextualizer(args.contextualizer_path, preference, verbose=args.verbose)
-    else:
-        contextualizer = None
 
-    if 'textrank' in args.strategy:
-        generator = TextRankSentenceSelector(args.verbose)
-    elif 'greedy' in args.strategy:
-        if 'no-aspect' in args.strategy:
-            generator = GreedyNoAspectSentenceSelector(
-                preference, sentence_pair_model, args.alpha, args.strategy, args.verbose)
-        else:
-            generator = GreedySentenceSelector(
-                preference, sentence_pair_model, args.alpha, args.strategy, args.verbose)
-    elif 'mip-no-aspect' in args.strategy:
-        generator = MIPNoAspectSentenceSelector(
-            preference, sentence_pair_model, args.alpha, args.verbose)
-    elif 'mip' in args.strategy:
-        generator = MIPSentenceSelector(
-            preference, sentence_pair_model, args.alpha, args.verbose)
+def get_contextualizer(contextualizer_path, contextualizer_type, preference, verbose):
+    if 'contextualized' in contextualizer_type:
+        return OpinionContextualizer(contextualizer_path, preference, verbose=verbose)
 
-    return generator, contextualizer
+
+def get_generator(generator_type, preference, contextualizer, sentence_pair_model, alpha=0.5, verbose=False):
+    if 'textrank' in generator_type:
+        return TextRankSentenceSelector(verbose)
+    elif 'greedy' in generator_type:
+        if 'no-aspect' in generator_type:
+            return GreedyNoAspectSentenceSelector(preference, sentence_pair_model,
+                                                  alpha, generator_type, verbose)
+        return GreedySentenceSelector(preference, sentence_pair_model,
+                                      alpha, generator_type, verbose)
+    elif 'mip-no-aspect' in generator_type:
+        return MIPNoAspectSentenceSelector(preference, sentence_pair_model, alpha, verbose)
+    elif 'mip' in generator_type:
+        return MIPSentenceSelector(preference, sentence_pair_model, alpha, verbose)
+
 
 def generate_explanations(args):
     if args.random_seed:
         set_random_seed(args.random_seed)
 
-    generator, contextualizer = get_generator(args)
+    preference = get_preference(args.preference_dir, args.strategy, args.verbose)
+
+    contextualizer = get_contextualizer(args.contextualizer_path, args.strategy,
+                                        preference, args.verbose)
+
+    sentence_pair_model = get_sentence_pair_model(args.sentence_pair_model_path,
+                                                  args.strategy, args.pm_vocab, args.pm_batch_size, args.verbose)
+
+    generator = get_generator(args.strategy, preference, contextualizer, sentence_pair_model, alpha=args.alpha, verbose=args.verbose)
 
     corpus = pd.read_csv(args.input_path)
     corpus = corpus.reset_index()

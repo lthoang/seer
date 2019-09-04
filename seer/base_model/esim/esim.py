@@ -1,6 +1,6 @@
 
 from torchtext.vocab import load_word_vectors
-from .data_iterator import TextIterator
+from .data_iterator import TextIterator, transform
 import argparse
 import torch
 import numpy as np
@@ -12,6 +12,8 @@ from torch.autograd import Variable
 from tqdm import tqdm
 import time
 from datetime import timedelta
+from collections import OrderedDict
+
 
 SOURCE_FILENAME = 'source.txt'
 TARGET_FILENAME = 'target.txt'
@@ -19,6 +21,7 @@ LABEL_FILENAME = 'label.txt'
 VOCAB_FILENAME = 'vocab.pkl'
 WV_TYPE = 'glove.840B'
 NUM_CLASS = 3
+CONTRADICTION_LABEL = 2
 
 
 def parse_arguments():
@@ -31,10 +34,33 @@ def parse_arguments():
     parser.add_argument('-u', '--unit', type=int,
                         default=300, help='Word dimension')
     parser.add_argument('-v', '--vocab_path', type=str)
-    parser.add_argument('-em', '--embedding_path', type=str)
+    parser.add_argument('-em', '--embedding_dir', type=str)
     parser.add_argument('-max_len', '--max_length', type=int, default=500)
     parser.add_argument('-rs', '--seed', type=int, default=6)
     return parser.parse_args()
+
+
+def compute_contradiction_scores(data, model, word2id, n_vocab, batch_size=32, verbose=False):
+    # data is a list of tuples [(x1, x2, y), (x1, x2, y)]
+    scores = OrderedDict()  # [(idx, cost)]
+
+    batch_i = 0
+    while batch_i < len(data):
+        x1, x2, y = [list(batch)
+                     for batch in zip(*data[batch_i:batch_i+batch_size])]
+
+        x1, x1_mask, x2, x2_mask, y = prepare_data(x1, x2, y)
+
+        with torch.no_grad():
+            output = model(x1, x1_mask, x2, x2_mask)
+        result = output.data.cpu()
+        result = torch.softmax(result, 1).numpy()
+        for i in range(len(result)):
+            scores[batch_i + i] = result[i][CONTRADICTION_LABEL]
+        batch_i += len(y)
+        if verbose:
+            print('Processed: {}'.format(batch_i))
+    return scores
 
 
 def load_vocab(path):
@@ -114,20 +140,21 @@ def esim_reader(model_path, num_units, num_classes, n_vocab, embedding_size, pre
     return model
 
 
-def init_pretrained_embedding(word2id, n_vocab, embedding_path, wv_type, unit=300):
-    wv_dict, wv_arr, wv_size = load_word_vectors(embedding_path,
-                                                 WV_TYPE, unit)
+def init_pretrained_embedding(word2id, n_vocab, embedding_dir=None, wv_type=WV_TYPE, unit=300):
     pretrained_emb = norm_weight(n_vocab, unit)
-    for word, idx in word2id.items():
-        if word in wv_dict:
-            pretrained_emb[idx] = wv_arr[wv_dict[word]].numpy()
-        else:
-            pretrained_emb[idx] = torch.normal(
-                torch.zeros(unit), std=1).numpy()
+    if embedding_dir is not None:
+        wv_dict, wv_arr, wv_size = load_word_vectors(embedding_dir,
+                                                    WV_TYPE, unit)
+        for word, idx in word2id.items():
+            if word in wv_dict:
+                pretrained_emb[idx] = wv_arr[wv_dict[word]].numpy()
+            else:
+                pretrained_emb[idx] = torch.normal(
+                    torch.zeros(unit), std=1).numpy()
     return pretrained_emb
 
 
-def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
+def train(indir, vocab_path, embedding_dir, out, num_epochs=500, lr=0.0004, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
     if seed is not None:
         torch.manual_seed(seed)
 
@@ -138,7 +165,7 @@ def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, uni
 
     print('Init pretrained embedding')
     pretrained_emb = init_pretrained_embedding(
-        word2id, n_vocab, embedding_path, WV_TYPE, unit)
+        word2id, n_vocab, embedding_dir, WV_TYPE, unit)
 
     print('Load test data')
     test = TextIterator(os.path.join(indir, 'test', SOURCE_FILENAME),
@@ -287,13 +314,13 @@ def train(indir, vocab_path, embedding_path, out, num_epochs=500, lr=0.0004, uni
               str(timedelta(seconds=elapsed_time)))
 
 
-def evaluate(indir, vocab_path, embedding_path, model_path, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
+def evaluate(indir, model_path, vocab_path, embedding_dir, unit=300, batch_size=128, max_length=500, seed=6, verbose=False):
     if seed is not None:
         torch.manual_seed(seed)
     word2id, n_vocab = load_vocab(vocab_path)
 
-    pretrained_emb = init_pretrained_embedding(
-        word2id, n_vocab, embedding_path, WV_TYPE, unit)
+    pretrained_emb = init_pretrained_embedding(word2id, n_vocab, embedding_dir,
+                                               WV_TYPE, unit)
 
     data = TextIterator(os.path.join(indir, SOURCE_FILENAME),
                         os.path.join(indir, TARGET_FILENAME),
