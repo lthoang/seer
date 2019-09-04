@@ -202,8 +202,8 @@ def compute_cost(data, model, word2id, batch_size=32, verbose=False):
         result = output.data.cpu()
         result = torch.softmax(result, 1).numpy()
         for i in range(len(result)):
-            costs[test_batch_i + i] = result[i][0]
-        test_batch_i += len(labels)
+            costs[batch_i + i] = result[i][0]
+        batch_i += len(labels)
         if verbose:
             print('Processed: {}'.format(batch_i))
     return costs
@@ -221,19 +221,18 @@ def evaluate(args):
 
     # Test
     start_time = time.time()
-    test_batch_index = 0
     test_num_correct = 0
     msg = ''
     accumulated_loss = 0
-    test_batch_i = 0
+    batch_i = 0
     pred = []
     gold = []
-    while test_batch_i < len(test_pairs):
+    while batch_i < len(test_pairs):
         left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
-            test_pairs, test_batch_i, test_batch_i+batch_size, word2id)
+            test_pairs, batch_i, batch_i+batch_size, word2id)
         left_sents = torch.transpose(left_sents, 0, 1)
         right_sents = torch.transpose(right_sents, 0, 1)
-        test_batch_i += len(labels)
+        batch_i += len(labels)
         output = model(left_sents, lsize_list, right_sents, rsize_list)
         result = output.data.cpu()
         loss = criterion(output, labels)
