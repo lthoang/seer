@@ -1,6 +1,6 @@
 from ..utils import load_dict, load_json
-from ..common.defs import *
-from .nn import *
+from ..common.defs import SOURCE_ASPECT_SCORE, NEGATIVE_SAMPLING_NUM, IN_TO_OUT_UNITS_RATIO
+from .nn import (Context2Vec, AspectSentiContext2Vec, Context2VecAspectSenti)
 from chainer.backends import cuda
 import os
 import numpy as np
@@ -16,11 +16,12 @@ class ModelReader():
         self.word2count = word2count
         self.xp = cuda.cupy if gpu >= 0 else np
         self.params = self.read_config_file(config_file)
-        self.user2index, self.item2index, self.w, self.word2index, self.aspect2index, self.opinion2index, self.aspect_opinions, self.model = self.read_model(
-            self.params)
+        (self.user2index, self.item2index, self.w,
+         self.word2index, self.aspect2index, self.opinion2index,
+         self.aspect_opinions, self.model) = self.read_model(self.params)
         self.index2word = {v: k for k, v in self.word2index.items()}
-        self.src_aspect_score = SOURCE_ASPECT_SCORE[self.params['model_type']
-                                                    ] if self.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
+        self.src_aspect_score = SOURCE_ASPECT_SCORE[
+            self.params['model_type']] if self.params['model_type'] in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
 
     def read_config_file(self, filename):
         params = {}
@@ -34,25 +35,20 @@ class ModelReader():
         return params
 
     def read_model(self, params):
-        model_type = params['model_type'] if 'model_type' in params.keys(
-        ) else 'c2v'
-        return self.read_context2vec_model(params)
-
-    def read_context2vec_model(self, params):
-        user_file = os.path.join(
-            params['config_path'], params['user_filename'])
-        item_file = os.path.join(
-            params['config_path'], params['item_filename'])
-        vocab_file = os.path.join(
-            params['config_path'], params['vocab_filename'])
-        aspect_file = os.path.join(
-            params['config_path'], params['aspect_filename'])
-        opinion_file = os.path.join(
-            params['config_path'], params['opinion_filename'])
-        aspect_opinions_file = os.path.join(
-            params['config_path'], params['aspect_opinions_filename'])
-        model_file = os.path.join(
-            params['config_path'], params['model_filename'])
+        user_file = os.path.join(params['config_path'],
+                                 params['user_filename'])
+        item_file = os.path.join(params['config_path'],
+                                 params['item_filename'])
+        vocab_file = os.path.join(params['config_path'],
+                                  params['vocab_filename'])
+        aspect_file = os.path.join(params['config_path'],
+                                   params['aspect_filename'])
+        opinion_file = os.path.join(params['config_path'],
+                                    params['opinion_filename'])
+        aspect_opinions_file = os.path.join(params['config_path'],
+                                            params['aspect_opinions_filename'])
+        model_file = os.path.join(params['config_path'],
+                                  params['model_filename'])
 
         context_word_units = int(params['unit'])
         lstm_hidden_units = IN_TO_OUT_UNITS_RATIO * context_word_units

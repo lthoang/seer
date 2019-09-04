@@ -22,8 +22,7 @@ setup(
     install_requires=[
         'numpy',
         'tqdm>=4.19',
-        'pandas==0.22.0',
-        'chainer==4.5.0',
+        'chainer==6.3.0',
         'torch==0.4.1',
         'torchtext==0.1.1',
         'config==0.4.2',

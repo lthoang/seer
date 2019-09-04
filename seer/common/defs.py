@@ -7,6 +7,8 @@ class Toks():
     EOS = 2  # end of sentence
 
 
+UNK_TOKEN = '<UNK>'
+
 NEGATIVE_SAMPLING_NUM = 10
 IN_TO_OUT_UNITS_RATIO = 2
 MAX_ORDER_BLEU = 2

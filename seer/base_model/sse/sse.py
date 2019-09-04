@@ -1,20 +1,15 @@
 from __future__ import division
-import os
-import sys
 import time
 import torch
-import random
 import pickle
 import argparse
-from . import torch_util
-import torch
-import torch.nn.functional as F
 import torch.nn as nn
-from torch import optim
-from .torch_util import *
-from datetime import datetime
+from .torch_util import auto_rnn_bilstm, max_along_time, readQuoradata
+from torch.autograd import Variable
 from datetime import timedelta
-from collections import Counter, OrderedDict
+from collections import OrderedDict
+import numpy as np
+
 
 PAD_TOKEN = '<pad>'
 UNK_TOKEN = '<unk>'
@@ -24,7 +19,7 @@ NUM_CLASS = 2
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--indir', type=str,
-                        help='Input directory containing sentence pairs for testing')
+                        help='Test input directory')
     parser.add_argument('-v', '--vocab', type=str,
                         default=None, help='Vocab pickle file')
     parser.add_argument('-m', '--model', type=str,
@@ -36,17 +31,20 @@ def parse_arguments():
 
 
 class StackBiLSTMMaxout(nn.Module):
-    def __init__(self, h_size, v_size=10, d=300, mlp_d=1600, dropout_r=0.1, max_l=60, num_class=2, verbose=False):
+    def __init__(self, h_size, v_size=10, d=300, mlp_d=1600, dropout_r=0.1,
+                 max_l=60, num_class=2, verbose=False):
         super(StackBiLSTMMaxout, self).__init__()
         self.Embd = nn.Embedding(v_size, d)
 
         self.lstm = nn.LSTM(input_size=d, hidden_size=h_size[0],
                             num_layers=1, bidirectional=True)
 
-        self.lstm_1 = nn.LSTM(input_size=(d + h_size[0] * 2), hidden_size=h_size[1],
+        self.lstm_1 = nn.LSTM(input_size=(d + h_size[0] * 2),
+                              hidden_size=h_size[1],
                               num_layers=1, bidirectional=True)
 
-        self.lstm_2 = nn.LSTM(input_size=(d + (h_size[0] + h_size[1]) * 2), hidden_size=h_size[2],
+        self.lstm_2 = nn.LSTM(input_size=(d + (h_size[0] + h_size[1]) * 2),
+                              hidden_size=h_size[2],
                               num_layers=1, bidirectional=True)
 
         self.max_l = max_l
@@ -56,8 +54,10 @@ class StackBiLSTMMaxout(nn.Module):
         self.mlp_2 = nn.Linear(mlp_d, mlp_d)
         self.sm = nn.Linear(mlp_d, num_class)
 
-        self.classifier = nn.Sequential(*[self.mlp_1, nn.ReLU(), nn.Dropout(dropout_r),
-                                          self.mlp_2, nn.ReLU(), nn.Dropout(dropout_r),
+        self.classifier = nn.Sequential(*[self.mlp_1, nn.ReLU(),
+                                          nn.Dropout(dropout_r),
+                                          self.mlp_2, nn.ReLU(),
+                                          nn.Dropout(dropout_r),
                                           self.sm])
         self.verbose = verbose
         if self.verbose:
@@ -225,8 +225,6 @@ def evaluate(args):
     msg = ''
     accumulated_loss = 0
     batch_i = 0
-    pred = []
-    gold = []
     while batch_i < len(test_pairs):
         left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
             test_pairs, batch_i, batch_i+batch_size, word2id)

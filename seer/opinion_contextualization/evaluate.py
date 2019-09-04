@@ -1,5 +1,5 @@
-from ..common.defs import *
-from ..utils import *
+from ..common.defs import RESULT_FILENAME
+from ..utils import flatten_json, dict_to_csv
 from tqdm import tqdm
 from chainer.backends import cuda
 from .model_reader import ModelReader
@@ -8,8 +8,6 @@ from .data_loader import DataLoader
 from .data_iterator import DataIterator
 from nltk.corpus import wordnet as wn
 from itertools import chain
-from cachetools import cached
-from cachetools.keys import hashkey
 from sklearn.metrics.pairwise import cosine_similarity
 from ..metrics import metrics
 import os
@@ -77,14 +75,6 @@ def get_results(rankings, recall_at=[1, 3, 5, 10]):
     results['mrr'] = metrics.mean_reciprocal_rank(rankings)
     results['recalls'] = dict(zip(recall_at, recalls))
     return results
-
-
-def paramskey(*args, env={}, **kwargs):
-    key = [hashkey(*args, **kwargs)]
-    key += [arg for arg in args if isinstance(arg, (str, int))]
-    key += [arg for arg in kwargs if isinstance(arg, (str, int))]
-    key = str(tuple(key) + tuple(sorted(env.items())))
-    return key
 
 
 def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):

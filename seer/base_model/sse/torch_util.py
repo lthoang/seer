@@ -19,78 +19,6 @@ def pearson(x, y):
     return x.dot(y)/(LA.norm(x)*LA.norm(y))
 
 
-def URL_maxF1_eval(predict_result, test_data_label):
-    test_data_label = [item >= 1 for item in test_data_label]
-    counter = 0
-    tp = 0.0
-    fp = 0.0
-    fn = 0.0
-    tn = 0.0
-
-    for i, t in enumerate(predict_result):
-
-        if t > 0.5:
-            guess = True
-        else:
-            guess = False
-        label = test_data_label[i]
-        # print guess, label
-        if guess == True and label == False:
-            fp += 1.0
-        elif guess == False and label == True:
-            fn += 1.0
-        elif guess == True and label == True:
-            tp += 1.0
-        elif guess == False and label == False:
-            tn += 1.0
-        if label == guess:
-            counter += 1.0
-        # else:
-            # print label+'--'*20
-            # if guess:
-            # print "GOLD-" + str(label) + "\t" + "SYS-" + str(guess) + "\t" + sent1 + "\t" + sent2
-
-    try:
-        P = tp / (tp + fp)
-        R = tp / (tp + fn)
-        F = 2 * P * R / (P + R)
-    except:
-        P = 0
-        R = 0
-        F = 0
-
-    accuracy = counter/len(predict_result)
-
-    maxF1 = 0
-    P_maxF1 = 0
-    R_maxF1 = 0
-    probs = predict_result
-    sortedindex = sorted(range(len(probs)), key=probs.__getitem__)
-    sortedindex.reverse()
-
-    truepos = 0
-    falsepos = 0
-    for sortedi in sortedindex:
-        if test_data_label[sortedi] == True:
-            truepos += 1
-        elif test_data_label[sortedi] == False:
-            falsepos += 1
-        precision = 0
-        if truepos+falsepos > 0:
-            precision = truepos/(truepos+falsepos)
-
-        recall = truepos/(tp+fn)
-        f1 = 0
-        if precision+recall > 0:
-            f1 = 2*precision*recall/(precision+recall)
-            if f1 > maxF1:
-                maxF1 = f1
-                P_maxF1 = precision
-                R_maxF1 = recall
-    print("PRECISION: %s, RECALL: %s, max_F1: %s" % (P_maxF1, R_maxF1, maxF1))
-    return (accuracy, maxF1)
-
-
 def readSTSdata(dir):
     lsents = []
     rsents = []
@@ -148,7 +76,9 @@ def pad(t, length):
     if length == t.size(0):
         return t
     else:
-        return torch.cat([t, Variable(t.data.new(length - t.size(0), *t.size()[1:]).zero_())])
+        return torch.cat([t,
+                          Variable(t.data.new(length - t.size(0),
+                                              *t.size()[1:]).zero_())])
 
 
 def pack_list_sequence(inputs, l):
@@ -246,72 +176,6 @@ def select_last(inputs, lengths, hidden_size):
 
     out = torch.stack(batch_out_list)
     return out
-
-
-def channel_weighted_sum(s, w, l, sharpen=None):
-    batch_size = w.size(1)
-    result_list = []
-    for b_i in range(batch_size):
-        if sharpen:
-            b_w = w[:l[b_i], b_i, :] * sharpen
-        else:
-            b_w = w[:l[b_i], b_i, :]
-        b_s = s[:l[b_i], b_i, :]  # T, D
-        soft_b_w = F.softmax(b_w.transpose(0, 1)).transpose(0, 1)
-        # print(soft_b_w)
-        # print('soft:', )
-        # print(soft_b_w)
-        result_list.append(torch.sum(soft_b_w * b_s, dim=0)
-                           )  # [T, D] -> [1, D]
-    return torch.cat(result_list, dim=0)
-
-
-def pack_to_matching_matrix(s1, s2, cat_only=[False, False]):
-    t1 = s1.size(0)
-    t2 = s2.size(0)
-    batch_size = s1.size(1)
-    d = s1.size(2)
-
-    expanded_p_s1 = s1.expand(t2, t1, batch_size, d)
-
-    expanded_p_s2 = s2.view(t2, 1, batch_size, d)
-    expanded_p_s2 = expanded_p_s2.expand(t2, t1, batch_size, d)
-
-    if not cat_only[0] and not cat_only[1]:
-        matrix = torch.cat((expanded_p_s1, expanded_p_s2), dim=3)
-    elif not cat_only[0] and cat_only[1]:
-        matrix = torch.cat((expanded_p_s1, expanded_p_s2,
-                            expanded_p_s1 * expanded_p_s2), dim=3)
-    else:
-        matrix = torch.cat((expanded_p_s1,
-                            expanded_p_s2,
-                            torch.abs(expanded_p_s1 - expanded_p_s2),
-                            expanded_p_s1 * expanded_p_s2), dim=3)
-
-    return matrix
-
-
-def gen_prefix(name, date):
-    file_path = os.path.join(
-        config.ROOT_DIR, 'saved_model', '_'.join((date, name)))
-    return file_path
-
-
-def logging2file(file_path, type, info, file_name=None):
-    if not os.path.exists(file_path):
-        os.mkdir(file_path)
-    if type == 'message':
-        with open(os.path.join(file_path, 'message.txt'), 'a+') as f:
-            f.write(info)
-            f.flush()
-    elif type == 'log':
-        with open(os.path.join(file_path, 'log.txt'), 'a+') as f:
-            f.write(info)
-            f.flush()
-    elif type == 'code':
-        with open(os.path.join(file_path, 'code.pys'), 'a+') as f, open(file_name) as it:
-            f.write(it.read())
-            f.flush()
 
 
 def max_along_time(inputs, lengths):
