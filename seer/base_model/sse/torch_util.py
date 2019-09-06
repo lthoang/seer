@@ -19,52 +19,19 @@ def pearson(x, y):
     return x.dot(y)/(LA.norm(x)*LA.norm(y))
 
 
-def readSTSdata(dir):
+def readQuoradata(indir):
     lsents = []
     rsents = []
     labels = []
-    for line in open(dir+'a.toks'):
+    for line in open(os.path.join(indir, 'a.toks'), 'rb'):
         line = line.decode('utf-8')
         pieces = line.strip().split()
         lsents.append(pieces)
-    for line in open(dir+'b.toks'):
+    for line in open(os.path.join(indir, 'b.toks'), 'rb'):
         line = line.decode('utf-8')
         pieces = line.strip().split()
         rsents.append(pieces)
-    for line in open(dir + 'sim.txt'):
-        sim = float(line.strip())
-        ceil = int(math.ceil(sim))
-        floor = int(math.floor(sim))
-        tmp = [0, 0, 0, 0, 0, 0]
-        if floor != ceil:
-            tmp[ceil] = sim - floor
-            tmp[floor] = ceil - sim
-        else:
-            tmp[floor] = 1
-        labels.append(tmp)
-
-    if not len(lsents) == len(rsents) == len(labels):
-        print('error!')
-        sys.exit()
-    clean_data = []
-    for i in range(len(lsents)):
-        clean_data.append((lsents[i], rsents[i], labels[i]))
-    return clean_data
-
-
-def readQuoradata(dir):
-    lsents = []
-    rsents = []
-    labels = []
-    for line in open(dir+'a.toks', 'rb'):
-        line = line.decode('utf-8')
-        pieces = line.strip().split()
-        lsents.append(pieces)
-    for line in open(dir+'b.toks', 'rb'):
-        line = line.decode('utf-8')
-        pieces = line.strip().split()
-        rsents.append(pieces)
-    for line in open(dir + 'sim.txt'):
+    for line in open(os.path.join(indir, 'sim.txt')):
         labels.append(int(line.strip()))
     clean_data = []
     for i in range(len(lsents)):
@@ -75,10 +42,7 @@ def readQuoradata(dir):
 def pad(t, length):
     if length == t.size(0):
         return t
-    else:
-        return torch.cat([t,
-                          Variable(t.data.new(length - t.size(0),
-                                              *t.size()[1:]).zero_())])
+    return torch.cat([t, Variable(t.data.new(length - t.size(0), *t.size()[1:]).zero_())])
 
 
 def pack_list_sequence(inputs, l):
@@ -194,53 +158,3 @@ def max_along_time(inputs, lengths):
         b_seq_max_list.append(seq_i_max)
 
     return torch.stack(b_seq_max_list)
-
-
-def text_conv1d(inputs, l1, conv_filter=nn.Linear, k_size=None, dropout=None, list_in=False,
-                gate_way=True):
-    """
-    :param inputs: [T * B * D]
-    :param l1:  [B]
-    :param conv_filter:  [k * D_in, D_out * 2]
-    :param k_size:
-    :param dropout:
-    :param padding:
-    :param list_in:
-    :return:
-    """
-    k = k_size
-    batch_size = l1.size(0)
-    d_in = inputs.size(2) if not list_in else inputs[0].size(1)
-    unit_d = conv_filter.out_features // 2
-    pad_n = (k - 1) // 2
-
-    zeros_padding = Variable(inputs[0].data.new(pad_n, d_in).zero_())
-
-    batch_list = []
-    input_list = []
-    for b_i in range(batch_size):
-        masked_in = inputs[:l1[b_i], b_i, :] if not list_in else inputs[b_i]
-        if gate_way:
-            input_list.append(masked_in)
-
-        b_inputs = torch.cat([zeros_padding, masked_in, zeros_padding], dim=0)
-        for i in range(l1[b_i]):
-            # print(b_inputs[i:i+k])
-            batch_list.append(b_inputs[i:i+k].view(k * d_in))
-
-    batch_in = torch.stack(batch_list, dim=0)
-    a, b = torch.chunk(conv_filter(batch_in), 2, 1)
-    out = a * F.sigmoid(b)
-
-    out_list = []
-    start = 0
-    for b_i in range(batch_size):
-        if gate_way:
-            out_list.append(
-                torch.cat((input_list[b_i], out[start:start + l1[b_i]]), dim=1))
-        else:
-            out_list.append(out[start:start + l1[b_i]])
-
-        start = start + l1[b_i]
-
-    return out_list

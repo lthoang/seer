@@ -161,6 +161,28 @@ def get_generator(generator_type, preference, contextualizer, sentence_pair_mode
         return MIPSentenceSelector(preference, sentence_pair_model, alpha, verbose)
 
 
+def get_target_explanations(data_path, candidates_path=None):
+    gt = pd.read_csv(data_path)
+    gt['id'] = gt['reviewerID'].map(str) + '-' + gt['asin'].map(str)
+    gt['instance'] = gt['id'].map(str) + '-' + gt['sentence'].map(str)
+    gt.drop_duplicates('instance', inplace=True)
+    target = gt.groupby(['reviewerID', 'asin', 'id'])['reviewerID', 'asin', 'id'].nunique(
+    ).drop(columns=['reviewerID', 'asin', 'id']).reset_index()
+
+    if candidates_path and os.path.exists(candidates_path):
+        df = pd.read_csv(candidates_path)
+        candidates = df['id'].tolist()
+        target = target[target['id'].isin(candidates)]
+
+    target['aspects'] = target['id'].map(
+        gt.groupby(['id'])['aspect'].apply(list))
+
+    target['sentences'] = target['id'].map(
+        gt.groupby(['id'])['sentence'].apply(lambda x: ' . '.join(list(x))))
+
+    return target
+
+
 def generate_explanations(args):
     if args.random_seed:
         set_random_seed(args.random_seed)
@@ -184,22 +206,7 @@ def generate_explanations(args):
     corpus.drop_duplicates('instance', inplace=True)
     corpus = corpus.drop(['instance'], axis=1)
 
-    targetdf = pd.read_csv(args.target)
-    targetdf['id'] = targetdf['reviewerID'].map(
-        str) + '-' + targetdf['asin'].map(str)
-    targetdf['instance'] = targetdf['id'].map(
-        str) + '-' + targetdf['sentence'].map(str)
-    targetdf.drop_duplicates('instance', inplace=True)
-    target = targetdf.groupby(['reviewerID', 'asin', 'id'])['reviewerID', 'asin', 'id'].nunique(
-    ).drop(columns=['reviewerID', 'asin', 'id']).reset_index()
-
-    if args.candidates and os.path.exists(args.candidates):
-        df = pd.read_csv(args.candidates)
-        candidates = df['id'].tolist()
-        target = target[target['id'].isin(candidates)]
-
-    target['aspects'] = target['id'].map(
-        targetdf.groupby(['id'])['aspect'].apply(list))
+    target = get_target_explanations(args.target, args.candidates)
 
     if args.debug:
         print('Debug files are being saved at {}'.format(args.debug_path))

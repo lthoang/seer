@@ -31,9 +31,9 @@ class TfIdfSentencePair(SentencePair):
 class SSESentencePair(SentencePair):
     def __init__(self, model_path, vocab_path, batch_size=32, verbose=False):
         super().__init__(verbose)
-        self.tokens, self.word2id = sse.load_vocab(vocab_path)
-        self.model = sse.sse_reader(model_path, self.tokens,
-                                    self.word2id, verbose=verbose)
+        self.word2id, self.n_vocab = sse.load_vocab(vocab_path)
+        self.model = sse.sse_reader(model_path, self.word2id,
+                                    self.n_vocab, verbose=verbose)
         self.batch_size = batch_size
 
     def compute_cost(self, sentences, pairs=None):
@@ -45,7 +45,8 @@ class SSESentencePair(SentencePair):
         sentence_pairs = [(sentences[i], sentences[j], 0)
                           for i, j in pairs]
         costs = sse.compute_cost(sentence_pairs, self.model,
-                                 self.word2id, self.batch_size)
+                                 self.word2id, batch_size=self.batch_size,
+                                 verbose=self.verbose)
         result = np.ones((n_sentences, n_sentences)) - np.eye(n_sentences)
         for idx, (i, j) in enumerate(pairs):
             result[i, j] = costs[idx]

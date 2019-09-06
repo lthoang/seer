@@ -1,32 +1,46 @@
 from __future__ import division
+import os
 import time
 import torch
-import pickle
+import pickle as pkl
 import argparse
 import torch.nn as nn
+from torch import optim
 from .torch_util import auto_rnn_bilstm, max_along_time, readQuoradata
 from torch.autograd import Variable
 from datetime import timedelta
-from collections import OrderedDict
+from collections import OrderedDict, Counter
 import numpy as np
+from torchtext.vocab import load_word_vectors
 
 
-PAD_TOKEN = '<pad>'
-UNK_TOKEN = '<unk>'
-NUM_CLASS = 2
+PAD_TOK = '<pad>'
+UNK_TOK = '<unk>'
+NUM_CLASS = 2  # (duplication, not duplication)
+NON_IDENTICAL_LABEL = 0
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--indir', type=str,
-                        help='Test input directory')
+                        help='Input directory')
+    parser.add_argument('-o', '--out', type=str,
+                        default='dist',
+                        help='Output directory')
     parser.add_argument('-v', '--vocab', type=str,
-                        default=None, help='Vocab pickle file')
+                        help='Vocab file')
     parser.add_argument('-m', '--model', type=str,
                         default=None, help='Model file')
+    parser.add_argument('-e', '--epoch', type=int,
+                        default=100, help='Max iteration')
+    parser.add_argument('-b', '--batch_size', type=int,
+                        default=32, help='Batch size')
+    parser.add_argument('-lr', '--learning_rate', type=float,
+                        default=2e-4, help='Start learning rate')
+    parser.add_argument('-em', '--embedding_dir', type=str)
     parser.add_argument('-rs', '--seed', type=int,
                         default=6, help='Random seed value')
-
+    parser.add_argument('--verbose', action='store_true')
     return parser.parse_args()
 
 
@@ -135,13 +149,13 @@ def create_batch(data, from_index, to_index, word2id):
     left_sents, right_sents, labels = [], [], []
     for i in range(from_index, to_index):
         lsent = data[i][0]
-        lsent = lsent + [PAD_TOKEN for k in range(lsize - len(lsent))]
-        left_sents.append([word2id.get(word, word2id.get(UNK_TOKEN))
+        lsent = lsent + [PAD_TOK for k in range(lsize - len(lsent))]
+        left_sents.append([word2id.get(word, word2id[UNK_TOK])
                            for word in lsent])
         rsent = data[i][1]
-        rsent = rsent + [PAD_TOKEN for k in range(rsize - len(rsent))]
-        right_sents.append(
-            [word2id.get(word, word2id.get(UNK_TOKEN)) for word in rsent])
+        rsent = rsent + [PAD_TOK for k in range(rsize - len(rsent))]
+        right_sents.append([word2id.get(word, word2id[UNK_TOK])
+                            for word in rsent])
         labels.append(data[i][2])
 
     left_sents = Variable(torch.LongTensor(left_sents))
@@ -159,17 +173,31 @@ def create_batch(data, from_index, to_index, word2id):
     return left_sents, right_sents, labels, lsize_list, rsize_list
 
 
-def load_vocab(vocab_path):
-    with open(vocab_path, 'rb') as f:
-        tokens, word2id = pickle.load(f)
-    return tokens, word2id
+def make_vocab(data):
+    word2id = OrderedDict()
+    word2id[PAD_TOK] = 0
+    word2id[UNK_TOK] = 1
+
+    vocab_counter = Counter()
+    for left, right, _ in data:
+        vocab_counter.update(left)
+        vocab_counter.update(right)
+
+    for word, _ in vocab_counter.most_common():
+        word2id[word] = len(word2id)
+
+    return word2id, len(word2id)
 
 
-def sse_reader(model_path, tokens, word2id, seed=6, verbose=False):
-    torch.manual_seed(seed)
+def load_vocab(path):
+    with open(path, 'rb') as f:
+        word2id = pkl.load(f)
+    return word2id, len(word2id)
 
+
+def sse_reader(model_path, word2id, n_vocab, verbose=False):
     model = StackBiLSTMMaxout(h_size=[512, 1024, 2048],
-                              v_size=len(tokens),
+                              v_size=n_vocab,
                               d=300,
                               mlp_d=1600,
                               dropout_r=0.1,
@@ -195,39 +223,29 @@ def compute_cost(data, model, word2id, batch_size=32, verbose=False):
     batch_i = 0
     while batch_i < len(data):
         left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
-            data, batch_i, batch_i+batch_size, word2id)
+            data, batch_i, batch_i + batch_size, word2id)
         left_sents = torch.transpose(left_sents, 0, 1)
         right_sents = torch.transpose(right_sents, 0, 1)
         output = model(left_sents, lsize_list, right_sents, rsize_list)
         result = output.data.cpu()
         result = torch.softmax(result, 1).numpy()
         for i in range(len(result)):
-            costs[batch_i + i] = result[i][0]
+            costs[batch_i + i] = result[i][NON_IDENTICAL_LABEL]
         batch_i += len(labels)
         if verbose:
             print('Processed: {}'.format(batch_i))
     return costs
 
 
-def evaluate(args):
-    tokens, word2id = load_vocab(args.vocab)
-    model = sse_reader(args.model, tokens, word2id, args.seed)
-
-    test_pairs = readQuoradata(args.indir)
-
-    batch_size = 32
-
+def evaluate(model, data, word2id, batch_size=32, verbose=False):
     criterion = nn.CrossEntropyLoss()
-
-    # Test
     start_time = time.time()
-    test_num_correct = 0
-    msg = ''
+    n_correct = 0
     accumulated_loss = 0
     batch_i = 0
-    while batch_i < len(test_pairs):
+    while batch_i < len(data):
         left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
-            test_pairs, batch_i, batch_i+batch_size, word2id)
+            data, batch_i, batch_i + batch_size, word2id)
         left_sents = torch.transpose(left_sents, 0, 1)
         right_sents = torch.transpose(right_sents, 0, 1)
         batch_i += len(labels)
@@ -238,11 +256,131 @@ def evaluate(args):
         accumulated_loss += loss.item()
         a = np.argmax(result, axis=1)
         b = labels.data.cpu().numpy()
-        test_num_correct += np.sum(a == b)
+        n_correct += np.sum(a == b)
 
     elapsed_time = time.time() - start_time
-    print('Test finished within ' + str(timedelta(seconds=elapsed_time)))
-    msg += '\t test loss: %.4f' % accumulated_loss
-    test_acc = test_num_correct / len(test_pairs)
-    msg += '\t test accuracy: %.4f' % test_acc
-    print(msg)
+    n_total = len(data)
+    accuracy = n_correct / n_total
+
+    result = {'loss': accumulated_loss,
+              'n_correct': n_correct,
+              'n_total': n_total,
+              'accuracy': accuracy,
+              'elapsed_time': elapsed_time}
+
+    if verbose:
+        print('Loss %.4f, Accuracy %.4f, Time %s' % (
+            result['loss'], result['accuracy'], str(timedelta(seconds=result['elapsed_time']))))
+    return result
+
+
+def train(args):
+    if not os.path.exists(args.out):
+        os.makedirs(args.out)
+
+    torch.manual_seed(args.seed)
+
+    train_pairs = readQuoradata(os.path.join(args.indir, 'train'))
+    dev_pairs = readQuoradata(os.path.join(args.indir, 'dev'))
+    test_pairs = readQuoradata(os.path.join(args.indir, 'test'))
+
+    print('# of train pairs: %d' % len(train_pairs))
+    print('# of dev pairs: %d' % len(dev_pairs))
+    print('# of test pairs: %d' % len(test_pairs))
+
+    word2id, n_vocab = make_vocab(train_pairs)
+    with open(os.path.join(args.out, 'vocab.pkl'), 'wb') as f:
+        pkl.dump(word2id, f, protocol=pkl.HIGHEST_PROTOCOL)
+
+    wv_dict, wv_arr, wv_size = load_word_vectors(
+        args.embedding_dir, 'glove.840B', 300)
+    pretrained_emb = []
+    for word in word2id:
+        word_vec = wv_arr[wv_dict[word]].numpy(
+        ) if word in wv_dict else np.random.uniform(-0.05, 0.05, size=[300])
+        pretrained_emb.append(word_vec)
+    pretrained_emb = np.stack(pretrained_emb)
+    assert pretrained_emb.shape == (n_vocab, 300)
+
+    model = StackBiLSTMMaxout(h_size=[512, 1024, 2048],
+                              v_size=n_vocab,
+                              d=300,
+                              mlp_d=1600,
+                              dropout_r=0.1,
+                              max_l=60,
+                              num_class=NUM_CLASS,
+                              verbose=args.verbose)
+
+    if torch.cuda.is_available():
+        pretrained_emb = torch.Tensor(pretrained_emb).cuda()
+    else:
+        pretrained_emb = torch.Tensor(pretrained_emb)
+    model.Embd.weight.data = pretrained_emb
+
+    if torch.cuda.is_available():
+        model.cuda()
+
+    start_lr = args.learning_rate
+    batch_size = args.batch_size
+    optimizer = optim.Adam(model.parameters(), lr=start_lr)
+    criterion = nn.CrossEntropyLoss()
+    if args.verbose:
+        print('start training...')
+    best_dev_loss = float('inf')
+
+    for epoch in range(args.epoch):
+        batch_counter = 0
+        accumulated_loss = 0
+        start_time = time.time()
+        i_decay = epoch / 2
+        lr = start_lr / (2 ** i_decay)
+        print('lr: %f' % lr)
+        train_pairs = np.array(train_pairs)
+        rand_idx = np.random.permutation(len(train_pairs))
+        train_pairs = train_pairs[rand_idx]
+        batch_i = 0
+        n_correct = 0
+        n_total = 0
+        while batch_i < len(train_pairs):
+            model.train()
+            left_sents, right_sents, labels, lsize_list, rsize_list = create_batch(
+                train_pairs, batch_i, batch_i + batch_size, word2id)
+            batch_i += len(labels)
+            n_total = batch_i
+            left_sents = torch.transpose(left_sents, 0, 1)
+            right_sents = torch.transpose(right_sents, 0, 1)
+            output = model(left_sents, lsize_list, right_sents, rsize_list)
+            result = output.data.cpu().numpy()
+            a = np.argmax(result, axis=1)
+            b = labels.data.cpu().numpy()
+            n_correct += np.sum(a == b)
+            loss = criterion(output, labels)
+            optimizer.zero_grad()
+            for pg in optimizer.param_groups:
+                pg['lr'] = lr
+            loss.backward()
+            optimizer.step()
+            batch_counter += 1
+            accumulated_loss += loss.item()
+
+        elapsed_time = time.time() - start_time
+        print('Epoch ' + str(epoch) + ' finished within ' +
+              str(timedelta(seconds=elapsed_time)))
+        print('\t train loss: %.4f \t train accuracy: %.4f' %
+              (accumulated_loss, (n_correct / n_total)))
+
+        # Validation
+        print('Validation')
+        dev_result = evaluate(model, dev_pairs, word2id, batch_size=args.batch_size, verbose=args.verbose)
+
+        # if accumulated_loss < best_dev_loss:
+        if dev_result['loss'] < best_dev_loss:
+            ckpt_path = os.path.join(args.out, 'model_%d.pkl' % (epoch))
+            best_dev_loss = dev_result['loss']
+            torch.save(model.state_dict(), ckpt_path)
+            print('best dev loss %.4f, checkpoint saved at %s' % (best_dev_loss, ckpt_path))
+
+        # Test
+        print('Test')
+        test_result = evaluate(model, test_pairs, word2id, batch_size=args.batch_size, verbose=args.verbose)
+
