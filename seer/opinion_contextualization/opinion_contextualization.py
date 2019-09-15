@@ -41,7 +41,7 @@ class OpinionContextualizer():
         if self.verbose:
             print('Init OpinionContextualizer from %s' % model_path)
 
-    def get_ranked_opinions(self, user, item, sentence, aspect_position, opinion_position, top_k=10):
+    def get_ranked_opinions(self, user, item, sentence, aspect_position, opinion_position, top_k=None):
         sentence = sentence.split()
         aspect_position = int(float(aspect_position))
         opinion_position = int(float(opinion_position))
@@ -61,7 +61,7 @@ class OpinionContextualizer():
         return [self.index2word[idx] for idx in ranked_candidates]
 
 
-def contextualize(df, contextualizer, top_k=10, verbose=False):
+def contextualize(df, contextualizer, top_k=None, verbose=False):
     if len(df) > 0:
         df = df.copy()
         df['top k opinions'] = df.apply(lambda row:

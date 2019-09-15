@@ -141,9 +141,8 @@ def get_sentence_pair_model(model_path, model_type, vocab_path, batch_size, verb
         return TfIdfSentencePair(verbose)
 
 
-def get_contextualizer(contextualizer_path, contextualizer_type, preference, verbose):
-    if 'contextualized' in contextualizer_type:
-        return OpinionContextualizer(contextualizer_path, preference, verbose=verbose)
+def get_contextualizer(contextualizer_path, preference, verbose):
+    return OpinionContextualizer(contextualizer_path, preference, verbose=verbose)
 
 
 def get_generator(generator_type, preference, contextualizer, sentence_pair_model, alpha=0.5, verbose=False):
@@ -177,8 +176,14 @@ def get_target_explanations(data_path, candidates_path=None):
     target['aspects'] = target['id'].map(
         gt.groupby(['id'])['aspect'].apply(list))
 
+    target['opinions'] = target['id'].map(
+        gt.groupby(['id'])['opinion'].apply(list))
+
+    target['opinion positions'] = target['id'].map(
+        gt.groupby(['id'])['opinion_pos'].apply(list))
+
     target['sentences'] = target['id'].map(
-        gt.groupby(['id'])['sentence'].apply(lambda x: ' . '.join(list(x))))
+        gt.groupby(['id'])['sentence'].apply(list))
 
     return target
 
@@ -189,8 +194,7 @@ def generate_explanations(args):
 
     preference = get_preference(args.preference_dir, args.strategy, args.verbose)
 
-    contextualizer = get_contextualizer(args.contextualizer_path, args.strategy,
-                                        preference, args.verbose)
+    contextualizer = get_contextualizer(args.contextualizer_path, preference, args.verbose)
 
     sentence_pair_model = get_sentence_pair_model(args.sentence_pair_model_path,
                                                   args.strategy, args.pm_vocab, args.pm_batch_size, args.verbose)
