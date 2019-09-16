@@ -23,7 +23,7 @@ import multiprocessing as mp
 from .explanation_generator import (EFMExplanationGenerator, MTERExplanationGenerator)
 from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
                                 MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
-from .review_selector import (ComprehensiveReviewSelector)
+from .review_selector import (ComprehensiveReviewSelector, CharacteristicReviewSelector)
 
 
 def parse_arguments():
@@ -166,6 +166,8 @@ def get_generator(generator_type, preference, contextualizer, sentence_pair_mode
         return MIPSentenceSelector(preference, sentence_pair_model, alpha, verbose)
     elif 'review-selection-comprehensive' == generator_type:
         return ComprehensiveReviewSelector(verbose)
+    elif generator_type in ['review-selection-characteristic', 'review-selection-comprehensive-characteristic']:
+        return CharacteristicReviewSelector(verbose)
 
 
 def get_corpus(input_path):
@@ -241,6 +243,8 @@ def generate_explanations(args):
                 demand = Counter(aspects)
                 candidates, demand = get_candidates(corpus,
                                                     user, item, demand, simplify=True)
+                if 'review-selection-characteristic' == args.strategy:
+                    candidates = corpus[(corpus['asin'] == item)]
                 if 'contextualized' in args.strategy:
                     candidates = contextualize_candidate_sentences(candidates,
                                                                    user, contextualizer)
