@@ -158,6 +158,20 @@ def get_generator(generator_type, preference, contextualizer, sentence_pair_mode
         return MIPNoAspectSentenceSelector(preference, sentence_pair_model, alpha, verbose)
     elif 'mip' in generator_type:
         return MIPSentenceSelector(preference, sentence_pair_model, alpha, verbose)
+    elif 'review-selection-comprehensive' == generator_type:
+        return ComprehensiveReviewSelector(verbose)
+
+
+def get_corpus(input_path):
+    corpus = pd.read_csv(input_path)
+    corpus = corpus.reset_index()
+    corpus['id'] = corpus['reviewerID'].map(
+        str) + '-' + corpus['asin'].map(str)
+    corpus['instance'] = corpus['id'].map(
+        str) + '-' + corpus['sentence'].map(str)
+    corpus.drop_duplicates('instance', inplace=True)
+    corpus = corpus.drop(['instance'], axis=1)
+    return corpus
 
 
 def get_target_explanations(data_path, candidates_path=None):
@@ -201,14 +215,7 @@ def generate_explanations(args):
 
     generator = get_generator(args.strategy, preference, contextualizer, sentence_pair_model, alpha=args.alpha, verbose=args.verbose)
 
-    corpus = pd.read_csv(args.input_path)
-    corpus = corpus.reset_index()
-    corpus['id'] = corpus['reviewerID'].map(
-        str) + '-' + corpus['asin'].map(str)
-    corpus['instance'] = corpus['id'].map(
-        str) + '-' + corpus['sentence'].map(str)
-    corpus.drop_duplicates('instance', inplace=True)
-    corpus = corpus.drop(['instance'], axis=1)
+    corpus = get_corpus(args.input_path)
 
     target = get_target_explanations(args.target, args.candidates)
 
