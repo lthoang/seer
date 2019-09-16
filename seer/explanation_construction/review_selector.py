@@ -3,6 +3,7 @@ from ..utils import *
 from ..common.defs import *
 from ..base_model.efm import EFMReader
 from ..base_model.mter import MTERReader
+from .evaluate import coverage_ratio
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
 from itertools import chain, combinations
@@ -48,11 +49,11 @@ class ComprehensiveReviewSelector(ReviewSelector):
             start_time = time.time()
             temp = candidates.groupby(
                 ['id'])['aspect'].apply(list).reset_index()
-            gt_aspects = []
-            for aspect, count in demand.items():
-                gt_aspects.extend([aspect] * count)
-            temp['coverage'] = temp['aspect'].apply(lambda x:
-                                                    len(lcs(sorted(gt_aspects), sorted(x))) / len(gt_aspects))
+            gt_aspects = [aspect
+                          for aspect, count in demand.items()
+                          for _ in range(count)]
+            temp['coverage'] = temp['aspect'].apply(
+                lambda x: coverage_ratio(x, gt_aspects))
             result['selected_reviews'] = temp.sort_values(by=['coverage'],
                                                 ascending=False)['id'].tolist()[:1]
             selected_sentences = []
