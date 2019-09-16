@@ -20,6 +20,7 @@ import traceback
 import pandas as pd
 import numpy as np
 import multiprocessing as mp
+from .explanation_generator import (EFMExplanationGenerator, MTERExplanationGenerator)
 from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
                                 MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
 from .review_selector import (ComprehensiveReviewSelector)
@@ -47,6 +48,7 @@ def parse_arguments():
                                                      'mip-efm-esim', 'mip-mter-esim',
                                                      'contextualized-mip-efm-esim', 'contextualized-mip-mter-esim',
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
+                                                     'efm', 'mter',
                                                      'textrank',
                                                      'review-selection-comprehensive',
                                                      'review-selection-characteristic',
@@ -146,7 +148,11 @@ def get_contextualizer(contextualizer_path, preference, verbose):
 
 
 def get_generator(generator_type, preference, contextualizer, sentence_pair_model, alpha=0.5, verbose=False):
-    if 'textrank' in generator_type:
+    if 'efm' == generator_type:
+        return EFMExplanationGenerator(preference, verbose)
+    elif 'mter' == generator_type:
+        return MTERExplanationGenerator(preference, verbose)
+    elif 'textrank' in generator_type:
         return TextRankSentenceSelector(verbose)
     elif 'greedy' in generator_type:
         if 'no-aspect' in generator_type:
