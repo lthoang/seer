@@ -46,6 +46,11 @@ class EFMReader:
     def raw_aspect_id_map(self):
         return {v: k for k, v in self.aspect_id_map.items()}
 
+    def get_aspect_quality(self, raw_iid, aspect):
+        iid = self.iid_map.get(raw_iid)
+        aspect_id = self.aspect_id_map.get(aspect)
+        return self.U2[iid, :].dot(self.V[aspect_id, :])
+
     def get_aspect_vector(self, raw_uid, raw_iid):
         uid = self.uid_map.get(raw_uid)
         iid = self.iid_map.get(raw_iid)
