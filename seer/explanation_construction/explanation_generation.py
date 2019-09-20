@@ -20,10 +20,13 @@ import traceback
 import pandas as pd
 import numpy as np
 import multiprocessing as mp
+from .coherence_manager import (DummyCoherenceManager, ContextualizedCoherenceManager)
 from .explanation_generator import (EFMExplanationGenerator, MTERExplanationGenerator)
 from .sentence_selector import (SentenceSelector, TextRankSentenceSelector,
-                                MIPSentenceSelector, MIPNoAspectSentenceSelector, GreedySentenceSelector, GreedyNoAspectSentenceSelector)
-from .review_selector import (ComprehensiveReviewSelector, CharacteristicReviewSelector)
+                                MIPSentenceSelector, MIPNoAspectSentenceSelector,
+                                GreedySentenceSelector, GreedyNoAspectSentenceSelector)
+from .review_selector import (CharacteristicReviewSelector,
+                              ComprehensiveReviewSelector, RepresentativeReviewSelector)
 
 
 def parse_arguments():
@@ -41,8 +44,11 @@ def parse_arguments():
                                                      'greedy-local-efm', 'greedy-local-mter',
                                                      'greedy-no-aspect-efm', 'greedy-no-aspect-mter',
                                                      'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
+                                                     'mip-selection',
                                                      'mip-efm', 'mip-mter',
                                                      'contextualized-mip-efm', 'contextualized-mip-mter',
+                                                     'contextualized-mip-efm-aspect-opinion',
+                                                     'contextualized-mip-mter-aspect-opinion',
                                                      'mip-efm-sse', 'mip-mter-sse',
                                                      'contextualized-mip-efm-sse', 'contextualized-mip-mter-sse',
                                                      'mip-efm-esim', 'mip-mter-esim',
@@ -50,6 +56,7 @@ def parse_arguments():
                                                      'mip-no-aspect-efm', 'mip-no-aspect-mter',
                                                      'efm', 'mter',
                                                      'textrank',
+                                                     'review-selection-representative',
                                                      'review-selection-comprehensive',
                                                      'review-selection-characteristic',
                                                      'review-selection-comprehensive-characteristic',
@@ -132,6 +139,13 @@ def get_preference(preference_dir, preference_type='efm', verbose=False):
         return EFMReader(preference_dir, verbose=verbose)
 
 
+def get_coherence_manager(preference=None, verbose=False):
+    if preference is not None:
+        return ContextualizedCoherenceManager(preference, verbose=verbose)
+    else:
+        return DummyCoherenceManager(verbose=verbose)
+
+
 def get_sentence_pair_model(model_path, model_type, vocab_path, batch_size, verbose):
     if 'sse' in model_type:
         return SSESentencePair(model_path, vocab_path,
@@ -143,8 +157,8 @@ def get_sentence_pair_model(model_path, model_type, vocab_path, batch_size, verb
         return TfIdfSentencePair(verbose)
 
 
-def get_contextualizer(contextualizer_path, preference, verbose):
-    return OpinionContextualizer(contextualizer_path, preference, verbose=verbose)
+def get_contextualizer(contextualizer_path, preference, strategy, verbose=False):
+    return OpinionContextualizer(contextualizer_path, preference, strategy=strategy, verbose=verbose)
 
 
 def get_generator(generator_type, preference, contextualizer, sentence_pair_model, alpha=0.5, verbose=False):
@@ -154,20 +168,23 @@ def get_generator(generator_type, preference, contextualizer, sentence_pair_mode
         return MTERExplanationGenerator(preference, verbose)
     elif 'textrank' in generator_type:
         return TextRankSentenceSelector(verbose)
-    elif 'greedy' in generator_type:
-        if 'no-aspect' in generator_type:
-            return GreedyNoAspectSentenceSelector(preference, sentence_pair_model,
-                                                  alpha, generator_type, verbose)
-        return GreedySentenceSelector(preference, sentence_pair_model,
-                                      alpha, generator_type, verbose)
-    elif 'mip-no-aspect' in generator_type:
-        return MIPNoAspectSentenceSelector(preference, sentence_pair_model, alpha, verbose)
-    elif 'mip' in generator_type:
-        return MIPSentenceSelector(preference, sentence_pair_model, alpha, verbose)
+    elif 'review-selection-representative' == generator_type:
+        return RepresentativeReviewSelector(preference, sentence_pair_model, verbose)
     elif 'review-selection-comprehensive' == generator_type:
         return ComprehensiveReviewSelector(verbose)
     elif generator_type in ['review-selection-characteristic', 'review-selection-comprehensive-characteristic']:
         return CharacteristicReviewSelector(verbose)
+    coherence_manager = get_coherence_manager(preference, verbose)
+    if 'greedy' in generator_type:
+        if 'no-aspect' in generator_type:
+            return GreedyNoAspectSentenceSelector(coherence_manager, sentence_pair_model,
+                                                  alpha, generator_type, verbose)
+        return GreedySentenceSelector(coherence_manager, sentence_pair_model,
+                                      alpha, generator_type, verbose)
+    elif 'mip-no-aspect' in generator_type:
+        return MIPNoAspectSentenceSelector(coherence_manager, sentence_pair_model, alpha, verbose)
+    elif 'mip' in generator_type:
+        return MIPSentenceSelector(coherence_manager, sentence_pair_model, alpha, verbose)
 
 
 def get_corpus(input_path):
@@ -216,7 +233,7 @@ def generate_explanations(args):
 
     preference = get_preference(args.preference_dir, args.strategy, args.verbose)
 
-    contextualizer = get_contextualizer(args.contextualizer_path, preference, args.verbose)
+    contextualizer = get_contextualizer(args.contextualizer_path, preference, args.strategy, args.verbose)
 
     sentence_pair_model = get_sentence_pair_model(args.sentence_pair_model_path,
                                                   args.strategy, args.pm_vocab, args.pm_batch_size, args.verbose)
@@ -243,7 +260,10 @@ def generate_explanations(args):
                 demand = Counter(aspects)
                 candidates, demand = get_candidates(corpus,
                                                     user, item, demand, simplify=True)
-                if 'review-selection-characteristic' == args.strategy:
+                if args.strategy in ['textrank',
+                                     'review-selection-characteristic',
+                                     'review-selection-comprehensive',
+                                     'review-selection-representative']:
                     candidates = corpus[(corpus['asin'] == item)]
                 if 'contextualized' in args.strategy:
                     candidates = contextualize_candidate_sentences(candidates,

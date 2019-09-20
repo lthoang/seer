@@ -23,16 +23,19 @@ def parse_arguments():
 
 
 class OpinionContextualizer():
-    def __init__(self, model_path, preference, verbose=False):
+    def __init__(self, model_path, preference, strategy='', verbose=False):
         self.model_reader = ModelReader(model_path, -1)
         assert 'asc2v' in self.model_reader.params['model_type']
         opinion2index = self.model_reader.opinion2index
         self.word2index = self.model_reader.word2index
         self.aspect2index = self.model_reader.aspect2index
-        self.candidates = [self.word2index[w]
-                           for w in opinion2index.keys()
-                           if w in self.word2index and w != '<UNK>']
-        self.w_candidates = self.model_reader.w[self.candidates]
+        self.aspect_opinions = self.model_reader.aspect_opinions
+        self.strategy = strategy
+        if 'aspect-opinion' not in self.strategy:
+            self.candidates = [self.word2index[w]
+                            for w in opinion2index.keys()
+                            if w in self.word2index and w != '<UNK>']
+            self.w_candidates = self.model_reader.w[self.candidates]
         self.index2word = {v: k
                            for k, v in self.word2index.items()}
         self.n_aspect = max(self.aspect2index.values()) + 1
@@ -46,6 +49,11 @@ class OpinionContextualizer():
         aspect_position = int(float(aspect_position))
         opinion_position = int(float(opinion_position))
         aspect = sentence[aspect_position]
+        if 'aspect-opinion' in self.strategy:
+            self.candidates = [self.word2index[w]
+                               for w in self.aspect_opinions[aspect]
+                               if w in self.word2index and w != '<UNK>']
+            self.w_candidates = self.model_reader.w[self.candidates]
         aspect_index = self.aspect2index.get(
             aspect, self.aspect2index['<UNK>'])
         aspect1hot = to_one_hot(aspect_index, self.n_aspect)

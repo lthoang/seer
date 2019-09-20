@@ -17,10 +17,12 @@ import argparse
 import pandas as pd
 import numpy as np
 import multiprocessing as mp
+from collections import namedtuple
 
 
 DUMMY_ASPECT = '<DUM>'
 EPS = 1e-9
+Sentence = namedtuple('sentence', ('name', 'aspect', 'text'))
 
 
 def get_most_relevant_sentences(sentences, aspects, demand):
@@ -63,7 +65,7 @@ class ComprehensiveReviewSelector(ReviewSelector):
                 selected_aspects.append(row['aspect'])
 
             keep_ids = get_most_relevant_sentences(selected_sentences,
-                                                selected_aspects, demand)
+                                                   selected_aspects, demand)
             n_sentences = len(selected_sentences)
             result['selected_sentences'] = [selected_sentences[i] for i in range(n_sentences) if i in keep_ids]
             result['selected_aspects'] = [selected_aspects[i] for i in range(n_sentences) if i in keep_ids]
@@ -114,6 +116,48 @@ class CharacteristicReviewSelector(ReviewSelector):
             for _, row in candidates[candidates['id'] == selectedReviewID].iterrows():
                 selected_sentences.append(row['sentence'])
                 selected_aspects.append(row['aspect'])
+
+            keep_ids = get_most_relevant_sentences(selected_sentences,
+                                                   selected_aspects, demand)
+            n_sentences = len(selected_sentences)
+            result['selected_sentences'] = [selected_sentences[i] for i in range(n_sentences) if i in keep_ids]
+            result['selected_aspects'] = [selected_aspects[i] for i in range(n_sentences) if i in keep_ids]
+            result['solve_time'] = time.time() - start_time
+        return result
+
+
+class RepresentativeReviewSelector(ReviewSelector):
+    def __init__(self, preference, sentence_pair_model, verbose=False):
+        super().__init__(verbose)
+        self.preference = preference
+        self.sentence_pair_model = sentence_pair_model
+
+    def _compute_cost(self, sentences):
+        aspects = [sentence.aspect for sentence in sentences]
+        sentence_ids_by_aspect = {}
+        corpus = []
+        for idx, sentence in enumerate(sentences):
+            ids = sentence_ids_by_aspect.setdefault(sentence.aspect, [])
+            ids.append(idx)
+            corpus.append(sentence.text)
+        pairs = [(i, j)
+                 for ids in sentence_ids_by_aspect.values()
+                 for i in ids
+                 for j in ids
+                 if i != j]
+        return self.sentence_pair_model.compute_cost(corpus, pairs)
+
+    def generate(self, user, item, demand, candidates):
+        result = {'demand': demand, 'candidates': candidates}
+        if len(candidates) > 0:
+            start_time = time.time()
+            # select review here
+            sentences = []
+            for idx, row in candidates.iterrows():
+                sentences.append(Sentence(idx, row['aspect'], row['sentence']))
+            costs = self._compute_cost(sentences)
+
+            import pdb; pdb.set_trace()
 
             keep_ids = get_most_relevant_sentences(selected_sentences,
                                                 selected_aspects, demand)

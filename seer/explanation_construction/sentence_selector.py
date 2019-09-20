@@ -50,11 +50,11 @@ class TextRankSentenceSelector(SentenceSelector):
 
 
 class MIPSentenceSelector(SentenceSelector):
-    def __init__(self, preference, sentence_pair_model, alpha=0.5, strategy='mip-efm', verbose=False):
+    def __init__(self, coherence_manager, sentence_pair_model, alpha=0.5, strategy='mip-efm', verbose=False):
         super().__init__(verbose)
         assert alpha >= 0. and alpha <= 1.
         self.alpha = alpha
-        self.preference = preference
+        self.coherence_manager = coherence_manager
         self.sentence_pair_model = sentence_pair_model
         self.strategy = strategy
 
@@ -75,14 +75,8 @@ class MIPSentenceSelector(SentenceSelector):
         costs = self._compute_cost(facilities)
 
         companies = []
-        aspect_vector = self.preference.get_aspect_vector(
-            user, item).reshape(1, -1)
-        for reviewID, user, item in reviews:
-            reviewAspectVector = self.preference.get_aspect_vector(
-                user, item).reshape(1, -1)
-            score = (1 + cosine_similarity(aspect_vector,
-                                           reviewAspectVector).sum()) / 2
-            cost = abs(1 - score)
+        for reviewID, reviewer, item in reviews:
+            cost = self.coherence_manager.compute_cost(user, item, reviewer)
             companies.append(Company(reviewID, cost, None))
         return companies, facilities, customers, costs, facilityDemands
 
@@ -166,8 +160,8 @@ class MIPNoAspectSentenceSelector(MIPSentenceSelector):
 
 
 class GreedySentenceSelector(MIPSentenceSelector):
-    def __init__(self, preference, sentence_pair_model, alpha, strategy='greedy', verbose=False):
-        super().__init__(preference, sentence_pair_model, alpha, strategy, verbose)
+    def __init__(self, coherence_manager, sentence_pair_model, alpha, strategy='greedy', verbose=False):
+        super().__init__(coherence_manager, sentence_pair_model, alpha, strategy, verbose)
 
     def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
         selectedFacilities = []
