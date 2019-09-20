@@ -16,3 +16,4 @@ experiment
 *nohup*
 *.out
 commands
+pretrained
