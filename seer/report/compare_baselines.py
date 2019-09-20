@@ -1,6 +1,7 @@
 import os
 import argparse
 import pandas as pd
+from pandas.errors import EmptyDataError
 from ..explanation_construction.explanation_generation import get_target_explanations
 from ..explanation_construction.evaluate import coverage_ratio, bleu_score, rouge_score
 from tqdm import tqdm
@@ -30,11 +31,14 @@ def export_comparisons(args):
     dfs, prefixes = [], []
     for prefix, result_path in tqdm(zip(input_prefixes, paths), desc='Initializing', total=len(paths)):
         if os.path.exists(result_path):
-            df = pd.read_csv(result_path)
-            df = df[df['sentences'].notnull()]
-            df['aspects'] = df['aspects'].apply(lambda x: str(x).split(','))
-            dfs.append(df)
-            prefixes.append(prefix)
+            try:
+                df = pd.read_csv(result_path)
+                df = df[df['sentences'].notnull()]
+                df['aspects'] = df['aspects'].apply(lambda x: str(x).split(','))
+                dfs.append(df)
+                prefixes.append(prefix)
+            except EmptyDataError:
+                print('WARN - File empty {}'.format(result_path))
         else:
             print('WARN - File not found {}'.format(result_path))
 
