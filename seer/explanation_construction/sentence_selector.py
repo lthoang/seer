@@ -190,17 +190,17 @@ class GreedySentenceSelector(MIPSentenceSelector):
                 if facilities[i].type == customers[j].type:
                     facilityCustomers[i, j] = 1
 
-        uncoveredCustomers = np.array(range(n_customer))
+        non_covered_customers = np.array(range(n_customer))
 
         allCustomers = np.array(range(n_customer))
 
-        def getFacilitiesByType(t):
+        def get_facilities_by_type(t):
             return np.where(typeFacilities[t] == 1)[0]
 
-        def getCustomersByType(t):
-            return getFacilitiesByType(t)
+        def get_customers_by_type(t):
+            return get_facilities_by_type(t)
 
-        def getFacilitiesByCompany(t):
+        def get_facilities_by_company(t):
             return np.where(companyFacilities[t] == 1)[0]
 
         def getCompanyByFacility(t):
@@ -212,10 +212,6 @@ class GreedySentenceSelector(MIPSentenceSelector):
         def getMinServingCost(avaiFacilities, customer):
             return min(getAllFacilitiesServingCosts(avaiFacilities, customer))
 
-        def genCombinations(lst, r):
-            return [list(combination)
-                    for combination in combinations(lst, r)]
-
         def getSameTypeFacilities(customer):
             return np.where(facilityCustomers[:, customer] == 1)[0]
 
@@ -224,40 +220,44 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
         # greedy set covering approximation
         cur_time = time.time()
-        while len(uncoveredCustomers) > 0:
+        while len(non_covered_customers) > 0:
             selectedSet = None
             minAvgCost = 10e8
             for i in range(n_company):
                 if i in selectedCompanies:
                     continue
-                facilitiesByCompany = getFacilitiesByCompany(i)
+
+                facilities_by_company = get_facilities_by_company(i)
                 bestFacilities = []
                 bestCustomersCoverage = []
                 totalCoverage = EPS
                 totalCost = 0
+
                 for j in range(n_type):
                     if d[j] == 0:
                         continue
                     fixedCustomers = []
-                    availableFacilities = np.intersect1d(facilitiesByCompany, np.intersect1d(
-                        getFacilitiesByType(j), uncoveredCustomers))
-                    availableCustomers = np.intersect1d(
-                        getCustomersByType(j), uncoveredCustomers)
+                    avail_facilities = np.intersect1d(facilities_by_company,
+                                                      np.intersect1d(get_facilities_by_type(j), non_covered_customers))
+                    avail_customers = np.intersect1d(get_customers_by_type(j),
+                                                     non_covered_customers)
 
-                    if len(availableCustomers) == 0 or len(availableFacilities) == 0:
+                    if len(avail_customers) == 0 or len(avail_facilities) == 0:
                         continue
 
-                    if d[j] <= len(availableFacilities):
-                        fixedCustomers = availableCustomers
+                    if d[j] <= len(avail_facilities):
+                        fixedCustomers = avail_customers
                         r = d[j]
                     else:
-                        r = len(availableFacilities)
+                        r = len(avail_facilities)
 
-                    enumerateCustomers = np.setdiff1d(
-                        availableCustomers, fixedCustomers)
+                    enumerateCustomers = np.setdiff1d(avail_customers,
+                                                      fixedCustomers)
                     minAvgServingCost = 10e8
                     bestChoice = None
-                    for choice in genCombinations(availableFacilities, r):
+
+                    for choice in combinations(avail_facilities, r):
+                        choice = list(choice)
                         if len(choice) == 0:
                             continue
                         coveredCustomers = fixedCustomers
@@ -265,8 +265,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
                                                      for k in coveredCustomers])
                         nCustomerCoverage = len(coveredCustomers)
                         if nCustomerCoverage > 0:
-                            avgCost = (
-                                companyCosts[i] + costForFixedCustomers) / nCustomerCoverage
+                            avgCost = (companyCosts[i] + costForFixedCustomers) / nCustomerCoverage
                             if avgCost < minAvgServingCost:
                                 minAvgServingCost = avgCost
                                 bestChoice = (choice,
@@ -274,8 +273,8 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
                         avgCosts = []
                         for k in enumerateCustomers:
-                            avgCost = sum(
-                                (costForFixedCustomers + getMinServingCost(choice, k)) / (nCustomerCoverage + 1))
+                            avgCost = sum((costForFixedCustomers + getMinServingCost(choice, k))
+                                          / (nCustomerCoverage + 1))
                             avgCosts.append(avgCost)
 
                         currentServingCost = costForFixedCustomers
@@ -307,8 +306,8 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
             selectedCompanies.append(selectedSet[0])
             selectedFacilities += selectedSet[1]
-            uncoveredCustomers = np.setdiff1d(uncoveredCustomers,
-                                              selectedSet[2])
+            non_covered_customers = np.setdiff1d(non_covered_customers,
+                                                 selectedSet[2])
             d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
 
         assert np.where(d >= 0)[0].size == d.size
@@ -317,12 +316,12 @@ class GreedySentenceSelector(MIPSentenceSelector):
             while sum(d) > 0:
                 for i in range(n_type):
                     while d[i] > 0:
-                        availableFacilities = np.setdiff1d(getFacilitiesByType(i),
+                        avail_facilities = np.setdiff1d(get_facilities_by_type(i),
                                                            selectedFacilities)
                         bestDeltaCost = 10e8
                         promotedCustomer = None
                         promotedOwner = None
-                        for facility in availableFacilities:
+                        for facility in avail_facilities:
                             deltaCost = - getMinServingCost(
                                 np.intersect1d(getSameTypeFacilities(facility), selectedFacilities), facility)
                             facilityOwner = getCompanyByFacility(facility)
