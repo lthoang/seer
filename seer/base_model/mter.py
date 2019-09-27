@@ -384,7 +384,7 @@ class MTERReader():
     def get_aspect_vector(self, raw_uid, raw_iid):
         user_id = self.user2index.get(raw_uid)
         item_id = self.item2index.get(raw_iid)
-        return multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])
+        return multi_sps_feature_case(self.G1, self.U_task1, self.I_task1, self.F_task1, self.case, [user_id, item_id])[:-1]
 
     def get_aspect_score(self, raw_uid, raw_iid, aspect):
         aspect_id = self.aspect2index.get(aspect)
