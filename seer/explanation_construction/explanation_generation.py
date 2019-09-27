@@ -6,8 +6,6 @@ from ..base_model import esim
 from ..opinion_contextualization.opinion_contextualization import OpinionContextualizer, contextualize
 from ..common.random_seed import set_random_seed
 from .sentence_pair_model import SSESentencePair, ESIMSentencePair, TfIdfSentencePair
-from .uflp_ext import Company, Customer, Facility, FacilityTypeDemand, solve_uflp_ext
-from sklearn.metrics.pairwise import cosine_similarity
 from collections import Counter
 from tqdm import tqdm
 from summa import summarizer
@@ -39,21 +37,30 @@ def parse_arguments():
                         help='Custom file contains review IDs for sentence selection')
     parser.add_argument('-o', '--out', type=str,
                         default='dist/selected.csv', help='Ouput file path')
-    parser.add_argument('-s', '--strategy', choices=['greedy-efm', 'greedy-mter',
+    parser.add_argument('-s', '--strategy', choices=['greedy-selection',
+                                                     'greedy-efm', 'greedy-mter',
                                                      'greedy-efm-sse', 'greedy-mter-sse',
                                                      'greedy-local-efm', 'greedy-local-mter',
                                                      'greedy-no-aspect-efm', 'greedy-no-aspect-mter',
                                                      'greedy-local-no-aspect-efm', 'greedy-local-no-aspect-mter',
                                                      'mip-selection',
+                                                     'mip-selection-sse',
+                                                     'mip-selection-esim',
                                                      'mip-efm', 'mip-mter',
-                                                     'contextualized-mip-efm', 'contextualized-mip-mter',
+                                                     'contextualized-mip-efm',
+                                                     'contextualized-mip-mter',
                                                      'contextualized-mip-efm-aspect-opinion',
                                                      'contextualized-mip-mter-aspect-opinion',
-                                                     'mip-efm-sse', 'mip-mter-sse',
-                                                     'contextualized-mip-efm-sse', 'contextualized-mip-mter-sse',
-                                                     'mip-efm-esim', 'mip-mter-esim',
-                                                     'contextualized-mip-efm-esim', 'contextualized-mip-mter-esim',
-                                                     'mip-no-aspect-efm', 'mip-no-aspect-mter',
+                                                     'mip-efm-sse',
+                                                     'mip-mter-sse',
+                                                     'contextualized-mip-efm-sse',
+                                                     'contextualized-mip-mter-sse',
+                                                     'mip-efm-esim',
+                                                     'mip-mter-esim',
+                                                     'contextualized-mip-efm-esim',
+                                                     'contextualized-mip-mter-esim',
+                                                     'mip-no-aspect-efm',
+                                                     'mip-no-aspect-mter',
                                                      'efm', 'mter',
                                                      'textrank',
                                                      'review-selection-representative',
@@ -169,7 +176,7 @@ def get_generator(generator_type, preference, contextualizer, sentence_pair_mode
     elif 'textrank' in generator_type:
         return TextRankSentenceSelector(verbose)
     elif 'review-selection-representative' == generator_type:
-        return RepresentativeReviewSelector(preference, sentence_pair_model, verbose)
+        return RepresentativeReviewSelector(sentence_pair_model, verbose)
     elif 'review-selection-comprehensive' == generator_type:
         return ComprehensiveReviewSelector(verbose)
     elif generator_type in ['review-selection-characteristic', 'review-selection-comprehensive-characteristic']:
@@ -306,6 +313,7 @@ def generate_explanations(args):
                     print('Done export for user %s item %s' %
                           (user, item), 'result', record)
             except Exception:
+                print('Error occured when generating explanation for user %s item %s' % (user, item))
                 exc_type, exc_value, exc_traceback = sys.exc_info()
                 print('*** print_tb:')
                 traceback.print_tb(exc_traceback, limit=1, file=sys.stdout)

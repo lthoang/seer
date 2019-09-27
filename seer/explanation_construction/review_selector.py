@@ -7,7 +7,7 @@ from .evaluate import coverage_ratio
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
 from itertools import chain, combinations
-from collections import Counter
+from collections import Counter, OrderedDict
 from tqdm import tqdm
 import os
 import csv
@@ -95,7 +95,6 @@ class CharacteristicReviewSelector(ReviewSelector):
             aspects = candidates['aspect'].unique().tolist()
             positive_aspects = candidates[candidates['sentiment'] > 0]['aspect']
             negative_aspects = candidates[candidates['sentiment'] < 0]['aspect']
-            
             opinion_vector = self._get_opinion_vector(aspects, positive_aspects, negative_aspects)
 
             selectedReviewID = None
@@ -127,37 +126,52 @@ class CharacteristicReviewSelector(ReviewSelector):
 
 
 class RepresentativeReviewSelector(ReviewSelector):
-    def __init__(self, preference, sentence_pair_model, verbose=False):
+    def __init__(self, sentence_pair_model, verbose=False):
         super().__init__(verbose)
-        self.preference = preference
         self.sentence_pair_model = sentence_pair_model
-
-    def _compute_cost(self, sentences):
-        aspects = [sentence.aspect for sentence in sentences]
-        sentence_ids_by_aspect = {}
-        corpus = []
-        for idx, sentence in enumerate(sentences):
-            ids = sentence_ids_by_aspect.setdefault(sentence.aspect, [])
-            ids.append(idx)
-            corpus.append(sentence.text)
-        pairs = [(i, j)
-                 for ids in sentence_ids_by_aspect.values()
-                 for i in ids
-                 for j in ids
-                 if i != j]
-        return self.sentence_pair_model.compute_cost(corpus, pairs)
 
     def generate(self, user, item, demand, candidates):
         result = {'demand': demand, 'candidates': candidates}
         if len(candidates) > 0:
             start_time = time.time()
-            # select review here
             sentences = []
+            reviews = {}
+            aspect_sentences = {}
             for idx, row in candidates.iterrows():
-                sentences.append(Sentence(idx, row['aspect'], row['sentence']))
-            costs = self._compute_cost(sentences)
+                reviews.setdefault(row['id'], {}).setdefault(
+                    row['aspect'], []).append(len(sentences))
+                aspect_sentences.setdefault(row['aspect'], []).append(len(sentences))
+                sentences.append(row['sentence'])
 
-            import pdb; pdb.set_trace()
+            selectedReviewID = None
+            min_cost = 10e10 + len(sentences)
+
+            for reviewID, sids_by_aspect in reviews.items():
+                rcost = 0
+                for aspect, sentence_indices in aspect_sentences.items():
+                    if aspect in sids_by_aspect:
+                        pairs = [(x, y)
+                                 for x in sids_by_aspect[aspect]
+                                 for y in sentence_indices
+                                 if x != y]
+                        computed_costs = self.sentence_pair_model.compute_cost(sentences, pairs)
+
+                        rcost += sum([
+                            min(computed_costs[sids_by_aspect[aspect], sid])
+                            for sid in sentence_indices
+                        ])
+                    else:
+                        rcost += len(sentence_indices) # assuming representation cost for every un-represented sentence equal to 1
+
+                if min_cost > rcost:
+                    min_cost = rcost
+                    selectedReviewID = reviewID
+
+            selected_sentences = []
+            selected_aspects = []
+            for _, row in candidates[candidates['id'] == selectedReviewID].iterrows():
+                selected_sentences.append(row['sentence'])
+                selected_aspects.append(row['aspect'])
 
             keep_ids = get_most_relevant_sentences(selected_sentences,
                                                 selected_aspects, demand)
