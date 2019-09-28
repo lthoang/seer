@@ -1,10 +1,15 @@
 import os
 import argparse
+
 import pandas as pd
+import numpy as np
+from tqdm import tqdm
+from statistics import harmonic_mean
 from pandas.errors import EmptyDataError
+
 from ..explanation_construction.explanation_generation import get_target_explanations
 from ..explanation_construction.evaluate import coverage_ratio, bleu_score, rouge_score
-from tqdm import tqdm
+
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
@@ -65,6 +70,8 @@ def export_comparisons(args):
         'rouge_l/f_score',
         'rouge_l/r_score',
         'rouge_l/p_score',
+        'average',
+        'harmean',
     ])
     full = pd.DataFrame(data={'id': reported_ids})
     target = target.set_index(['id'])
@@ -102,6 +109,20 @@ def export_comparisons(args):
         full['{} rouge_l/r_score'.format(prefix)] = full['{} rouge'.format(prefix)].apply(lambda x: x['rouge_l/r_score'])
         full['{} rouge_l/p_score'.format(prefix)] = full['{} rouge'.format(prefix)].apply(lambda x: x['rouge_l/p_score'])
         full = full.drop(['{} bleu_full'.format(prefix), '{} rouge'.format(prefix)], axis=1)
+
+        full['{} average'.format(prefix)] = full.apply(
+            lambda row: np.mean([
+                float(row['{} bleu_1'.format(prefix)]),
+                float(row['{} bleu_3'.format(prefix)]),
+                float(row['{} rouge_1/r_score'.format(prefix)]),
+                float(row['{} rouge_l/r_score'.format(prefix)])]), axis=1)
+        full['{} harmean'.format(prefix)] = full.apply(
+            lambda row: harmonic_mean([
+                float(row['{} bleu_1'.format(prefix)]),
+                float(row['{} bleu_3'.format(prefix)]),
+                float(row['{} rouge_1/r_score'.format(prefix)]),
+                float(row['{} rouge_l/r_score'.format(prefix)])]), axis=1)
+
         report.loc[idx] = [
             prefix,
             full['{} coverage'.format(prefix)].mean(),
@@ -119,6 +140,8 @@ def export_comparisons(args):
             full['{} rouge_l/f_score'.format(prefix)].mean(),
             full['{} rouge_l/r_score'.format(prefix)].mean(),
             full['{} rouge_l/p_score'.format(prefix)].mean(),
+            full['{} average'.format(prefix)].mean(),
+            full['{} harmean'.format(prefix)].mean(),
         ]
 
     full.to_csv(os.path.join(args.out, 'seer_comparisons_full.csv'), index=False)
