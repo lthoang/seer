@@ -10,13 +10,15 @@ from ..base_model.efm import EFMReader
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--input', type=str, default='data/train.csv',
-                        help='Input file that you want to contextualized opinion word')
-    parser.add_argument('-p', '--preference_dir', type=str, default='data/efm_result',
-                        help='Base model for getting user aspect preference score')
+                        help='Input file')
+    parser.add_argument('-p', '--preference_dir', type=str,
+                        default='data/efm_result',
+                        help='Base model for getting preference score')
     parser.add_argument('-m', '--model_path', type=str,
-                        default='result/model.params', help='ASC2V model file path')
+                        default='result/model.params',
+                        help='ASC2V model file path')
     parser.add_argument('-o', '--out', type=str,
-                        default='dist/contextualized.csv', help='Output file path')
+                        default='dist/contextualized.csv', help='Output path')
     parser.add_argument('--debug', action='store_true',
                         help='Debug with smaller data')
     return parser.parse_args()
@@ -33,8 +35,8 @@ class OpinionContextualizer():
         self.strategy = strategy
         if 'aspect-opinion' not in self.strategy:
             self.candidates = [self.word2index[w]
-                            for w in opinion2index.keys()
-                            if w in self.word2index and w != '<UNK>']
+                               for w in opinion2index.keys()
+                               if w in self.word2index and w != '<UNK>']
             self.w_candidates = self.model_reader.w[self.candidates]
         self.index2word = {v: k
                            for k, v in self.word2index.items()}
@@ -44,7 +46,8 @@ class OpinionContextualizer():
         if self.verbose:
             print('Init OpinionContextualizer from %s' % model_path)
 
-    def get_ranked_opinions(self, user, item, sentence, aspect_position, opinion_position, top_k=None):
+    def get_ranked_opinions(self, user, item, sentence, aspect_position,
+                            opinion_position, top_k=None):
         sentence = sentence.split()
         aspect_position = int(float(aspect_position))
         opinion_position = int(float(opinion_position))
@@ -72,23 +75,23 @@ class OpinionContextualizer():
 def contextualize(df, contextualizer, top_k=None, verbose=False):
     if len(df) > 0:
         df = df.copy()
-        df['top k opinions'] = df.apply(lambda row:
-                                        contextualizer.get_ranked_opinions(
-                                            row['reviewerID'],
-                                            row['asin'],
-                                            row['sentence'],
-                                            row['aspect_pos'],
-                                            row['opinion_pos'], top_k=top_k), axis=1)
+        df['top k opinions'] = df.apply(
+            lambda row: contextualizer.get_ranked_opinions(
+                row['reviewerID'],
+                row['asin'],
+                row['sentence'],
+                row['aspect_pos'],
+                row['opinion_pos'], top_k=top_k), axis=1)
 
         df['predicted opinion'] = df['top k opinions'].apply(lambda x: x[0])
 
         df['original sentence'] = df['sentence']
 
-        df['sentence'] = df.apply(lambda row:
-                                  substitute_word(
-                                      row['sentence'],
-                                      row['predicted opinion'],
-                                      row['opinion_pos']), axis=1)
+        df['sentence'] = df.apply(
+            lambda row: substitute_word(
+                row['sentence'],
+                row['predicted opinion'],
+                row['opinion_pos']), axis=1)
 
     return df
 
