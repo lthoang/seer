@@ -1,6 +1,7 @@
 import time
 import numpy as np
 from itertools import combinations
+from collections import namedtuple
 
 from sklearn.metrics.pairwise import cosine_similarity
 from summa import summarizer
@@ -10,6 +11,9 @@ from .uflp_ext import (Company, Customer, Facility,
                        FacilityTypeDemand, solve_uflp_ext)
 
 
+Sentence = namedtuple('Sentence', ('name', 'review', 'aspect', 'text'))
+Review = namedtuple('Review', ('name', 'reviewer', 'cost'))
+AspectDemand = namedtuple('AspectDemand', ('aspect', 'demand'))
 DUMMY_ASPECT = '<DUM>'
 EPS = 1e-9
 
@@ -64,8 +68,8 @@ class MIPSentenceSelector(SentenceSelector):
         self.strategy = strategy
 
     def _preprocessing(self, user, item, candidates, demand):
-        facilityDemands = [FacilityTypeDemand(
-            aspect, count, None) for aspect, count in demand.items()]
+        facilityDemands = [FacilityTypeDemand(aspect, count, None)
+                           for aspect, count in demand.items()]
         # construct facilities & customers
         facilities = []
         customers = []
@@ -175,213 +179,243 @@ class GreedySentenceSelector(MIPSentenceSelector):
         super().__init__(coherence_manager, sentence_pair_model, alpha,
                          strategy, verbose)
 
-    def greedy_select_facilities(self, companies, facilities, customers,
-                                 costs, demand):
-        selectedFacilities = []
-        selectedCompanies = []
-        n_company = len(companies)
-        n_facility = len(facilities)
-        n_customer = len(customers)
-        n_type = len(demand)
-        company2index = {companies[i].name: i for i in range(n_company)}
-        aspect2index = {a: i for i, a in enumerate(demand)}
-        companyCosts = np.array([self.alpha * companies[i].cost
-                                 for i in range(n_company)])
-        costs = (1 - self.alpha) * costs
-        d = np.zeros(n_type).astype(int)
+    def greedy_select_sentences(self, reviews, sentences, costs,
+                                aspect_demand):
+        """
+        review(id, reviewer, coherence cost)
+        sentence(id, review_id, aspect, text)
+        demand(aspect, demand)
+        """
+        start_time = time.time()
 
-        for aspect, count in demand.items():
-            d[aspect2index[aspect]] = count
-        companyFacilities = np.zeros((n_company, n_facility)).astype(int)
-        typeFacilities = np.zeros((n_type, n_facility)).astype(int)
-        facilityCustomers = np.zeros((n_facility, n_customer)).astype(int)
+        selected_sentences = []
+        selected_reviews = []
 
-        for i in range(n_facility):
-            companyFacilities[company2index[facilities[i].company], i] = 1
-            typeFacilities[aspect2index[facilities[i].type], i] = 1
-            for j in range(n_customer):
-                if facilities[i].type == customers[j].type:
-                    facilityCustomers[i, j] = 1
+        n_review = len(reviews)
+        n_sentence = len(sentences)
+        n_aspect = len(aspect_demand)
+        non_represented_sentences = np.array(range(n_sentence))
+        represented_sentences = []
+        all_sentences = np.array(range(n_sentence))
+        aspects = np.array(range(n_aspect))
+        demands = np.array([aspect.demand for aspect in aspect_demand])
+        review_costs = np.array([self.alpha * reviews[i].cost
+                                 for i in range(n_review)])
 
-        non_covered_customers = np.array(range(n_customer))
+        review2id = {review.name: idx for idx, review in enumerate(reviews)}
+        aspect2id = {x.aspect: idx
+                     for idx, x in enumerate(aspect_demand)}
 
-        allCustomers = np.array(range(n_customer))
+        review_sentences = np.zeros((n_review, n_sentence)).astype(int)
+        aspect_sentences = np.zeros((n_aspect, n_sentence)).astype(int)
+        sentence_sentence = np.zeros((n_sentence, n_sentence)).astype(int)
 
-        def get_facilities_by_type(t):
-            return np.where(typeFacilities[t] == 1)[0]
+        for i in range(n_sentence):
+            review_sentences[review2id[sentences[i].review], i] = 1
+            aspect_sentences[aspect2id[sentences[i].aspect], i] = 1
+            for j in range(i, n_sentence):
+                if sentences[i].aspect == sentences[j].aspect:
+                    sentence_sentence[i, j] = 1
+                    sentence_sentence[j, i] = 1
 
-        def get_customers_by_type(t):
-            return get_facilities_by_type(t)
+        def get_aspect(sentence_idx):
+            return np.where(aspect_sentences[:, sentence_idx] == 1)[0][0]
 
-        def get_facilities_by_company(t):
-            return np.where(companyFacilities[t] == 1)[0]
+        def get_review(sentence_idx):
+            return np.where(review_sentences[:, sentence_idx] == 1)[0][0]
 
-        def get_facility_company(t):
-            return np.where(companyFacilities[:, t] == 1)[0]
+        def get_aspect_sentences(aspect_idx):
+            return np.where(aspect_sentences[aspect_idx] == 1)[0].astype(int)
 
-        def get_facilities_serving_costs(avaiFacilities, customer):
-            return costs.take(avaiFacilities, axis=0).take([customer], axis=1)
+        def get_same_aspect_sentences(sentence_idx):
+            aspect_idx = get_aspect(sentence_idx)
+            return get_aspect_sentences(aspect_idx)
 
-        def get_min_serving_cost(avaiFacilities, customer):
-            return min(get_facilities_serving_costs(avaiFacilities, customer))
+        def intersect(arr1, arr2, assume_unique=True):
+            return np.intersect1d(arr1, arr2, assume_unique=assume_unique)
 
-        def get_same_type_facilities(customer):
-            return np.where(facilityCustomers[:, customer] == 1)[0]
+        def concat(arr1, arr2):
+            return np.concatenate((np.array(arr1), np.array(arr2)))
 
-        def get_same_type_customers(facility):
-            return get_same_type_facilities(Facility)
+        def append(arr1, arr2):
+            return np.append(arr1, arr2)
 
-        # greedy set covering approximation
-        cur_time = time.time()
-        while len(non_covered_customers) > 0:
-            selectedSet = None
-            minAvgCost = 10e8
-            for i in range(n_company):
-                if i in selectedCompanies:
-                    continue
+        def union(arr1, arr2):
+            return np.union1d(arr1, arr2).astype(int)
 
-                facilities_by_company = get_facilities_by_company(i)
-                bestFacilities = []
-                bestCustomersCoverage = []
-                totalCoverage = EPS
-                totalCost = 0
+        def diff(arr1, arr2, assume_unique=True):
+            return np.setdiff1d(arr1, arr2, assume_unique=assume_unique)
 
-                for j in range(n_type):
-                    if d[j] == 0:
-                        continue
-                    fixedCustomers = []
-                    avail_facilities = np.intersect1d(facilities_by_company,
-                                                      np.intersect1d(get_facilities_by_type(j), non_covered_customers))
-                    avail_customers = np.intersect1d(get_customers_by_type(j),
-                                                     non_covered_customers)
+        def get_min_r_cost(selected_sentences, sid):
+            return costs[intersect(selected_sentences.astype(int),
+                                   get_same_aspect_sentences(sid))].min()
 
-                    if len(avail_customers) == 0 or len(avail_facilities) == 0:
-                        continue
+        def get_cost(selected_reviews, selected_sentences,
+                     represented_sentences):
+            c_cost = review_costs[selected_reviews.astype(int)].sum()
+            r_cost = sum([get_min_r_cost(selected_sentences, sid)
+                          for sid in represented_sentences.astype(int)])
+            return c_cost + r_cost
 
-                    if d[j] <= len(avail_facilities):
-                        fixedCustomers = avail_customers
-                        r = d[j]
-                    else:
-                        r = len(avail_facilities)
+        while len(non_represented_sentences) > 0:
+            selected = {'min_avg_cost': 10e10}
+            for sid in non_represented_sentences:
+                aid = get_aspect(sid)
+                rid = get_review(sid)
+                demand = demands[aid]
 
-                    enumerateCustomers = np.setdiff1d(avail_customers,
-                                                      fixedCustomers)
-                    minAvgServingCost = 10e8
-                    bestChoice = None
+                representative_sentences = intersect(non_represented_sentences,
+                                                     get_aspect_sentences(aid))
 
-                    for choice in combinations(avail_facilities, r):
-                        choice = list(choice)
-                        if len(choice) == 0:
-                            continue
-                        coveredCustomers = fixedCustomers
-                        costForFixedCustomers = sum([get_min_serving_cost(choice, k)
-                                                     for k in coveredCustomers])
-                        nCustomerCoverage = len(coveredCustomers)
-                        if nCustomerCoverage > 0:
-                            avgCost = (companyCosts[i] + costForFixedCustomers) / nCustomerCoverage
-                            if avgCost < minAvgServingCost:
-                                minAvgServingCost = avgCost
-                                bestChoice = (choice,
-                                              coveredCustomers.tolist(), costForFixedCustomers)
+                temp_selected_reviews = union(selected_reviews, rid)
+                temp_selected_sentences = append(selected_sentences, sid)
 
-                        avgCosts = []
-                        for k in enumerateCustomers:
-                            avgCost = sum((costForFixedCustomers + get_min_serving_cost(choice, k))
-                                          / (nCustomerCoverage + 1))
-                            avgCosts.append(avgCost)
+                min_avg_cost = 10e10
+                if demand > 1:
+                    enum_costs = []
+                    enum_sentences = []
+                    for r_sid in representative_sentences:
+                        covered = append(represented_sentences, r_sid)
+                        avg_cost = get_cost(temp_selected_reviews,
+                                            temp_selected_sentences,
+                                            covered) / len(covered)
+                        enum_sentences = append(enum_sentences, r_sid)
+                        enum_costs = append(enum_costs, avg_cost)
 
-                        currentServingCost = costForFixedCustomers
-                        for k in np.argsort(avgCosts).tolist():
-                            nextCustomer = enumerateCustomers[k]
-                            coveredCustomers = np.union1d(
-                                coveredCustomers, [nextCustomer])
-                            currentServingCost += min(costs.take(
-                                choice, axis=0).take([nextCustomer], axis=1))
-                            nCustomerCoverage += 1
-                            avgCost = (
-                                companyCosts[i] + currentServingCost) / nCustomerCoverage
-                            if avgCost < minAvgServingCost:
-                                minAvgServingCost = avgCost
-                                bestChoice = (choice,
-                                              coveredCustomers.tolist(), currentServingCost)
+                    covered = represented_sentences
+                    for i in np.argsort(enum_costs):
+                        s = enum_sentences[i]
+                        covered = union(covered, s)
+                        avg_cost = get_cost(temp_selected_reviews,
+                                            temp_selected_sentences,
+                                            covered) / len(covered)
+                        if avg_cost > min_avg_cost:
+                            break
+                        min_avg_cost = avg_cost
+                else:
+                    covered = union(represented_sentences,
+                                    representative_sentences)
+                    min_avg_cost = get_cost(temp_selected_reviews,
+                                            temp_selected_sentences,
+                                            covered) / len(covered)
 
-                    bestFacilities += bestChoice[0]
-                    totalCoverage += len(bestChoice[1])
-                    bestCustomersCoverage += bestChoice[1]
-                    totalCost += sum(bestChoice[2])
+                if min_avg_cost < selected['min_avg_cost']:
+                    selected['min_avg_cost'] = min_avg_cost
+                    selected['sentence'] = sid
+                    selected['review'] = rid
+                    selected['represented'] = covered
 
-                totalCost += companyCosts[i]
-                avgCost = totalCost / totalCoverage
-                if avgCost < minAvgCost:
-                    minAvgCost = avgCost
-                    selectedSet = (i, bestFacilities,
-                                   bestCustomersCoverage, totalCost)
+            non_represented_sentences = diff(non_represented_sentences,
+                                             selected.get('represented', []))
+            selected_sentences = union(selected_sentences,
+                                       selected.get('sentence', []))
+            selected_reviews = union(selected_reviews,
+                                     selected.get('review', []))
+            demands[get_aspect(selected.get('sentence'))] -= 1
 
-            selectedCompanies.append(selectedSet[0])
-            selectedFacilities += selectedSet[1]
-            non_covered_customers = np.setdiff1d(non_covered_customers,
-                                                 selectedSet[2])
-            d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
+        if 'local' in self.strategy and sum(demands) > 0:
+            while sum(demands) > 0:
+                for aid in range(n_aspect):
+                    while demands[aid] > 0:
+                        avail_sentences = diff(get_aspect_sentences(aid),
+                                               selected_sentences)
 
-        if np.where(d >= 0)[0].size != d.size:
-            raise ValueError('Demand and number of selected facilities must be equal but {} != {}'.format(
-                np.where(d >= 0)[0].size, d.size))
+                        best_delta_cost = 10e10
+                        promoted_sentence = None
+                        promoted_review = None
+                        for sid in avail_sentences:
+                            aid = get_aspect(sid)
+                            delta_cost = -get_min_r_cost(
+                                intersect(get_aspect_sentences(aid),
+                                          selected_sentences),
+                                sid)
 
-        if 'local' in self.strategy and sum(d) > 0:
-            while sum(d) > 0:
-                for i in range(n_type):
-                    while d[i] > 0:
-                        avail_facilities = np.setdiff1d(get_facilities_by_type(i),
-                                                        selectedFacilities)
-                        bestDeltaCost = 10e8
-                        promotedCustomer = None
-                        promotedOwner = None
-                        for facility in avail_facilities:
-                            deltaCost = - get_min_serving_cost(
-                                np.intersect1d(get_same_type_facilities(facility), selectedFacilities), facility)
-                            facilityOwner = get_facility_company(facility)
-                            deltaCost += companyCosts[facilityOwner] if facilityOwner not in selectedCompanies else 0
-                            sameTypeCustomers = get_same_type_customers(facility)
-                            for customer in sameTypeCustomers:
-                                previousMinServingCost = get_min_serving_cost(
-                                    np.intersect1d(get_same_type_facilities(customer), selectedFacilities), customer)
-                                currentMinServingCost = get_min_serving_cost(
-                                    np.intersect1d(get_same_type_facilities(customer), selectedFacilities + [facility]), customer)
-                                if currentMinServingCost < previousMinServingCost:
-                                    deltaCost += (previousMinServingCost -
-                                                  currentMinServingCost)
-                            if deltaCost < bestDeltaCost:
-                                bestDeltaCost = deltaCost
-                                promotedCustomer = facility
-                                promotedOwner = facilityOwner
-                        selectedFacilities.append(promotedCustomer)
-                        if promotedOwner not in selectedCompanies:
-                            selectedCompanies.append(promotedOwner)
+                            rid = get_review(sid)
+                            if rid not in selected_reviews:
+                                delta_cost += review_costs[rid]
 
-                        d[i] -= 1
+                            for r_sid in get_same_aspect_sentences(sid):
+                                prev_r_cost = get_min_r_cost(
+                                    intersect(get_same_aspect_sentences(r_sid),
+                                              selected_sentences), r_sid)
+                                curr_r_cost = get_min_r_cost(
+                                    intersect(
+                                        get_same_aspect_sentences(r_sid),
+                                        union(selected_sentences, r_sid)),
+                                    r_sid)
+                                if curr_r_cost < prev_r_cost:
+                                    delta_cost += (prev_r_cost - curr_r_cost)
 
-        totalCost = (sum(companyCosts.take(selectedCompanies)) +
-                     sum([min(costs.take(np.intersect1d(get_same_type_facilities(k), selectedFacilities), axis=0).take([k], axis=1))
-                          for k in allCustomers]))
-        solve_time = time.time() - cur_time
-        solution = {'objective_value': totalCost[0], 'solve_time': solve_time}
+                            if delta_cost < best_delta_cost:
+                                best_delta_cost = delta_cost
+                                promoted_sentence = sid
+                                promoted_review = rid
+                        selected_sentences = union(selected_sentences,
+                                                   promoted_sentence)
+                        selected_reviews = union(selected_reviews,
+                                                 promoted_review)
 
-        return solution, selectedFacilities, selectedCompanies
+                        demands[aid] -= 1
+
+        total_cost = get_cost(selected_reviews,
+                              selected_sentences,
+                              all_sentences)
+        solve_time = time.time() - start_time
+        solution = {'objective_value': total_cost, 'solve_time': solve_time}
+        return solution, selected_sentences, selected_reviews
+
+    def _prepare_data(self, user, item, candidates, demand):
+        aspect_demand = [AspectDemand(aspect, count)
+                         for aspect, count in demand.items()]
+
+        sentences = []
+        review_set = set()  # avoid duplication
+        reviews = []
+        corpus = []
+        for _, row in candidates.iterrows():
+            sentences.append(Sentence(row.index, row['id'],
+                                      row['aspect'], row['sentence']))
+            corpus.append(row['sentence'])
+
+            if row['id'] in review_set:
+                continue
+
+            review_set.add(row['id'])
+            cost = self.coherence_manager.compute_cost(user, item,
+                                                       row['reviewerID'])
+            reviews.append(Review(row['id'], row['reviewerID'], cost))
+
+        aspect2ids = {}
+        for idx, sentence in enumerate(sentences):
+            aspect2ids.setdefault(sentence.aspect, []).append(idx)
+
+        pairs = [(i, j)
+                 for ids in aspect2ids.values()
+                 for i in ids
+                 for j in ids
+                 if i != j]
+
+        costs = self.sentence_pair_model.compute_cost(corpus, pairs)
+
+        return reviews, sentences, costs, aspect_demand
 
     def generate(self, user, item, demand, candidates):
         result = {'demand': demand, 'candidates': candidates}
         if len(candidates) > 0:
-            companies, facilities, customers, costs, _ = self._preprocessing(
-                user, item, candidates, demand)
-            solution, selectedFacilities, selectedCompanies = \
-                self.greedy_select_facilities(companies, facilities, customers,
-                                              costs, demand)
-            result['selected_aspects'] = [facilities[i].type
-                                          for i in selectedFacilities]
-            result['selected_sentences'] = [facilities[i].content
-                                            for i in selectedFacilities]
-            result['selected_reviews'] = [companies[i].name
-                                          for i in selectedCompanies]
+            reviews, sentences, costs, aspect_demand = \
+                self._prepare_data(user, item, candidates, demand)
+
+            solution, selected_sentences, selected_reviews = \
+                self.greedy_select_sentences(reviews, sentences, costs,
+                                             aspect_demand)
+
+            result['selected_aspects'] = [sentences[i].aspect
+                                          for i in selected_sentences]
+            result['selected_sentences'] = [sentences[i].text
+                                            for i in selected_sentences]
+            result['selected_reviews'] = [reviews[i].name
+                                          for i in selected_reviews]
+
             result['solve_time'] = solution.get('solve_time')
             result['objective_value'] = solution.get('objective_value')
         return result
@@ -389,29 +423,4 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
 class GreedyNoAspectSentenceSelector(GreedySentenceSelector):
     def generate(self, user, item, demand, candidates):
-        result = {'demand': demand, 'candidates': candidates}
-        companies, facilities, customers, costs, _ = self._preprocessing(
-            user, item, candidates, demand)
-        singleTypeFacilities = facilities.copy()
-        totalDemand = sum(demand.values())
-        for i in range(len(facilities)):
-            singleTypeFacilities[i] = Facility(
-                facilities[i].name, DUMMY_ASPECT, facilities[i].company,
-                facilities[i].content, facilities[i].extra)
-            customers[i] = Customer(
-                customers[i].name, DUMMY_ASPECT, customers[i].company,
-                customers[i].content, customers[i].extra)
-        singleTypeDemand = {DUMMY_ASPECT: totalDemand}
-        solution, selectedFacilities, selectedCompanies = \
-            self.greedy_select_facilities(
-                companies, singleTypeFacilities, customers,
-                costs, singleTypeDemand)
-        result['selected_aspects'] = [facilities[i].type
-                                      for i in selectedFacilities]
-        result['selected_reviews'] = [companies[i].name
-                                      for i in selectedCompanies]
-        result['selected_sentences'] = [facilities[i].content
-                                        for i in selectedFacilities]
-        result['solve_time'] = solution['solve_time']
-        result['objective_value'] = solution['objective_value']
-        return result
+        raise NotImplementedError()
