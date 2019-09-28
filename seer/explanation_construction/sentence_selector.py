@@ -52,7 +52,8 @@ class TextRankSentenceSelector(SentenceSelector):
 class MIPSentenceSelector(SentenceSelector):
     def __init__(self, coherence_manager, sentence_pair_model, alpha=0.5, strategy='mip-efm', verbose=False):
         super().__init__(verbose)
-        assert alpha >= 0. and alpha <= 1.
+        if alpha > 1 or alpha < 0:
+            raise ValueError('alpha must be in the range of [0.0, 1.0]')
         self.alpha = alpha
         self.coherence_manager = coherence_manager
         self.sentence_pair_model = sentence_pair_model
@@ -163,7 +164,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
     def __init__(self, coherence_manager, sentence_pair_model, alpha, strategy='greedy', verbose=False):
         super().__init__(coherence_manager, sentence_pair_model, alpha, strategy, verbose)
 
-    def greedySelectFacilities(self, companies, facilities, customers, costs, demand):
+    def greedy_select_facilities(self, companies, facilities, customers, costs, demand):
         selectedFacilities = []
         selectedCompanies = []
         n_company = len(companies)
@@ -203,20 +204,20 @@ class GreedySentenceSelector(MIPSentenceSelector):
         def get_facilities_by_company(t):
             return np.where(companyFacilities[t] == 1)[0]
 
-        def getCompanyByFacility(t):
+        def get_facility_company(t):
             return np.where(companyFacilities[:, t] == 1)[0]
 
-        def getAllFacilitiesServingCosts(avaiFacilities, customer):
+        def get_facilities_serving_costs(avaiFacilities, customer):
             return costs.take(avaiFacilities, axis=0).take([customer], axis=1)
 
-        def getMinServingCost(avaiFacilities, customer):
-            return min(getAllFacilitiesServingCosts(avaiFacilities, customer))
+        def get_min_serving_cost(avaiFacilities, customer):
+            return min(get_facilities_serving_costs(avaiFacilities, customer))
 
-        def getSameTypeFacilities(customer):
+        def get_same_type_facilities(customer):
             return np.where(facilityCustomers[:, customer] == 1)[0]
 
-        def getSameTypeCustomers(facility):
-            return getSameTypeFacilities(Facility)
+        def get_same_type_customers(facility):
+            return get_same_type_facilities(Facility)
 
         # greedy set covering approximation
         cur_time = time.time()
@@ -261,7 +262,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
                         if len(choice) == 0:
                             continue
                         coveredCustomers = fixedCustomers
-                        costForFixedCustomers = sum([getMinServingCost(choice, k)
+                        costForFixedCustomers = sum([get_min_serving_cost(choice, k)
                                                      for k in coveredCustomers])
                         nCustomerCoverage = len(coveredCustomers)
                         if nCustomerCoverage > 0:
@@ -273,7 +274,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
                         avgCosts = []
                         for k in enumerateCustomers:
-                            avgCost = sum((costForFixedCustomers + getMinServingCost(choice, k))
+                            avgCost = sum((costForFixedCustomers + get_min_serving_cost(choice, k))
                                           / (nCustomerCoverage + 1))
                             avgCosts.append(avgCost)
 
@@ -310,7 +311,9 @@ class GreedySentenceSelector(MIPSentenceSelector):
                                                  selectedSet[2])
             d = d - np.sum(typeFacilities.take(selectedSet[1], axis=1), axis=1)
 
-        assert np.where(d >= 0)[0].size == d.size
+        if np.where(d >= 0)[0].size != d.size:
+            raise ValueError('Demand and number of selected facilities must be equal but {} != {}'.format(
+                np.where(d >= 0)[0].size, d.size))
 
         if 'local' in self.strategy and sum(d) > 0:
             while sum(d) > 0:
@@ -322,16 +325,16 @@ class GreedySentenceSelector(MIPSentenceSelector):
                         promotedCustomer = None
                         promotedOwner = None
                         for facility in avail_facilities:
-                            deltaCost = - getMinServingCost(
-                                np.intersect1d(getSameTypeFacilities(facility), selectedFacilities), facility)
-                            facilityOwner = getCompanyByFacility(facility)
+                            deltaCost = - get_min_serving_cost(
+                                np.intersect1d(get_same_type_facilities(facility), selectedFacilities), facility)
+                            facilityOwner = get_facility_company(facility)
                             deltaCost += companyCosts[facilityOwner] if facilityOwner not in selectedCompanies else 0
-                            sameTypeCustomers = getSameTypeCustomers(facility)
+                            sameTypeCustomers = get_same_type_customers(facility)
                             for customer in sameTypeCustomers:
-                                previousMinServingCost = getMinServingCost(
-                                    np.intersect1d(getSameTypeFacilities(customer), selectedFacilities), customer)
-                                currentMinServingCost = getMinServingCost(
-                                    np.intersect1d(getSameTypeFacilities(customer), selectedFacilities + [facility]), customer)
+                                previousMinServingCost = get_min_serving_cost(
+                                    np.intersect1d(get_same_type_facilities(customer), selectedFacilities), customer)
+                                currentMinServingCost = get_min_serving_cost(
+                                    np.intersect1d(get_same_type_facilities(customer), selectedFacilities + [facility]), customer)
                                 if currentMinServingCost < previousMinServingCost:
                                     deltaCost += (previousMinServingCost -
                                                   currentMinServingCost)
@@ -346,7 +349,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
                         d[i] -= 1
 
         totalCost = (sum(companyCosts.take(selectedCompanies)) +
-                     sum([min(costs.take(np.intersect1d(getSameTypeFacilities(k), selectedFacilities), axis=0).take([k], axis=1))
+                     sum([min(costs.take(np.intersect1d(get_same_type_facilities(k), selectedFacilities), axis=0).take([k], axis=1))
                           for k in allCustomers]))
         solve_time = time.time() - cur_time
         solution = {'objective_value': totalCost[0], 'solve_time': solve_time}
@@ -358,7 +361,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
         if len(candidates) > 0:
             companies, facilities, customers, costs, _ = self._preprocessing(
                 user, item, candidates, demand)
-            solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(
+            solution, selectedFacilities, selectedCompanies = self.greedy_select_facilities(
                 companies, facilities, customers, costs, demand)
             result['selected_aspects'] = [facilities[i].type
                                           for i in selectedFacilities]
@@ -384,7 +387,7 @@ class GreedyNoAspectSentenceSelector(GreedySentenceSelector):
             customers[i] = Customer(customers[i].name, DUMMY_ASPECT,
                                     customers[i].company, customers[i].content, customers[i].extra)
         singleTypeDemand = {DUMMY_ASPECT: totalDemand}
-        solution, selectedFacilities, selectedCompanies = self.greedySelectFacilities(
+        solution, selectedFacilities, selectedCompanies = self.greedy_select_facilities(
             companies, singleTypeFacilities, customers, costs, singleTypeDemand)
         result['selected_aspects'] = [facilities[i].type
                                       for i in selectedFacilities]
