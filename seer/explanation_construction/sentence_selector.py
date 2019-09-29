@@ -204,6 +204,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
         review_costs = np.array([self.alpha * reviews[i].cost
                                  for i in range(n_review)])
 
+        costs = (1 - self.alpha) * costs
         review2id = {review.name: idx
                      for idx, review in enumerate(reviews)}
         aspect2id = {x.aspect: idx
@@ -248,7 +249,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
 
         def get_min_r_cost(selected_sids, sid):
             return costs[intersect(selected_sids,
-                                   get_same_aspect_sentences(sid))].min()
+                                   get_same_aspect_sentences(sid)), sid].min()
 
         def get_cost(selected_rids, selected_sids, represented_sids):
             c_cost = review_costs[selected_rids].sum()
