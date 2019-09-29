@@ -188,35 +188,33 @@ class GreedySentenceSelector(MIPSentenceSelector):
         """
         start_time = time.time()
 
-        selected_sentences = []
-        selected_reviews = []
+        empty_indices = np.empty(0).astype(int)
+        selected_sentences = np.empty(0).astype(int)
+        selected_reviews = np.empty(0).astype(int)
 
         n_review = len(reviews)
         n_sentence = len(sentences)
         n_aspect = len(aspect_demand)
-        non_represented_sentences = np.array(range(n_sentence))
-        represented_sentences = []
-        all_sentences = np.array(range(n_sentence))
-        aspects = np.array(range(n_aspect))
-        demands = np.array([aspect.demand for aspect in aspect_demand])
+        non_represented_sentences = np.array(range(n_sentence)).astype(int)
+        all_sentences = np.array(range(n_sentence)).astype(int)
+        all_reviews = np.array(range(n_review)).astype(int)
+        aspects = np.array(range(n_aspect)).astype(int)
+        demands = np.array([aspect.demand
+                            for aspect in aspect_demand]).astype(int)
         review_costs = np.array([self.alpha * reviews[i].cost
                                  for i in range(n_review)])
 
-        review2id = {review.name: idx for idx, review in enumerate(reviews)}
+        review2id = {review.name: idx
+                     for idx, review in enumerate(reviews)}
         aspect2id = {x.aspect: idx
                      for idx, x in enumerate(aspect_demand)}
 
         review_sentences = np.zeros((n_review, n_sentence)).astype(int)
         aspect_sentences = np.zeros((n_aspect, n_sentence)).astype(int)
-        sentence_sentence = np.zeros((n_sentence, n_sentence)).astype(int)
 
         for i in range(n_sentence):
             review_sentences[review2id[sentences[i].review], i] = 1
             aspect_sentences[aspect2id[sentences[i].aspect], i] = 1
-            for j in range(i, n_sentence):
-                if sentences[i].aspect == sentences[j].aspect:
-                    sentence_sentence[i, j] = 1
-                    sentence_sentence[j, i] = 1
 
         def get_aspect(sentence_idx):
             return np.where(aspect_sentences[:, sentence_idx] == 1)[0][0]
@@ -227,91 +225,127 @@ class GreedySentenceSelector(MIPSentenceSelector):
         def get_aspect_sentences(aspect_idx):
             return np.where(aspect_sentences[aspect_idx] == 1)[0].astype(int)
 
+        def get_review_sentences(review_idx):
+            return np.where(review_sentences[review_idx] == 1)[0].astype(int)
+
         def get_same_aspect_sentences(sentence_idx):
             aspect_idx = get_aspect(sentence_idx)
             return get_aspect_sentences(aspect_idx)
 
         def intersect(arr1, arr2, assume_unique=True):
-            return np.intersect1d(arr1, arr2, assume_unique=assume_unique)
-
-        def concat(arr1, arr2):
-            return np.concatenate((np.array(arr1), np.array(arr2)))
+            return np.intersect1d(arr1, arr2,
+                                  assume_unique=assume_unique).astype(int)
 
         def append(arr1, arr2):
-            return np.append(arr1, arr2)
+            return np.append(arr1, arr2).astype(arr1.dtype)
 
         def union(arr1, arr2):
             return np.union1d(arr1, arr2).astype(int)
 
         def diff(arr1, arr2, assume_unique=True):
-            return np.setdiff1d(arr1, arr2, assume_unique=assume_unique)
+            return np.setdiff1d(arr1, arr2,
+                                assume_unique=assume_unique).astype(int)
 
-        def get_min_r_cost(selected_sentences, sid):
-            return costs[intersect(selected_sentences.astype(int),
+        def get_min_r_cost(selected_sids, sid):
+            return costs[intersect(selected_sids,
                                    get_same_aspect_sentences(sid))].min()
 
-        def get_cost(selected_reviews, selected_sentences,
-                     represented_sentences):
-            c_cost = review_costs[selected_reviews.astype(int)].sum()
-            r_cost = sum([get_min_r_cost(selected_sentences, sid)
-                          for sid in represented_sentences.astype(int)])
+        def get_cost(selected_rids, selected_sids, represented_sids):
+            c_cost = review_costs[selected_rids].sum()
+            r_cost = sum([get_min_r_cost(selected_sids, sid)
+                          for sid in represented_sids])
             return c_cost + r_cost
+
+        def get_avg_cost(selected_rids, selected_sids, represented_sids):
+            return get_cost(selected_rids, selected_sids,
+                            represented_sids) / len(represented_sids)
 
         while len(non_represented_sentences) > 0:
             selected = {'min_avg_cost': 10e10}
-            for sid in non_represented_sentences:
-                aid = get_aspect(sid)
-                rid = get_review(sid)
-                demand = demands[aid]
+            avail_reviews = diff(all_reviews, selected_reviews)
 
-                representative_sentences = intersect(non_represented_sentences,
-                                                     get_aspect_sentences(aid))
-
-                temp_selected_reviews = union(selected_reviews, rid)
-                temp_selected_sentences = append(selected_sentences, sid)
-
-                min_avg_cost = 10e10
-                if demand > 1:
-                    enum_costs = []
-                    enum_sentences = []
-                    for r_sid in representative_sentences:
-                        covered = append(represented_sentences, r_sid)
-                        avg_cost = get_cost(temp_selected_reviews,
-                                            temp_selected_sentences,
-                                            covered) / len(covered)
-                        enum_sentences = append(enum_sentences, r_sid)
-                        enum_costs = append(enum_costs, avg_cost)
-
-                    covered = represented_sentences
-                    for i in np.argsort(enum_costs):
-                        s = enum_sentences[i]
-                        covered = union(covered, s)
-                        avg_cost = get_cost(temp_selected_reviews,
-                                            temp_selected_sentences,
-                                            covered) / len(covered)
-                        if avg_cost > min_avg_cost:
-                            break
-                        min_avg_cost = avg_cost
-                else:
-                    covered = union(represented_sentences,
+            for rid in avail_reviews:
+                sids_by_review = get_review_sentences(rid)
+                avail_sentences = intersect(sids_by_review,
+                                            non_represented_sentences)
+                if len(avail_sentences) == 0:
+                    # sentences of this review is already represented
+                    continue
+                enum_costs = np.empty(0)
+                enum_sentences = empty_indices
+                for r_sid in avail_sentences:
+                    enum_sentences = append(enum_sentences, r_sid)
+                    representative_sentences = \
+                        intersect(non_represented_sentences,
+                                  get_same_aspect_sentences(r_sid))
+                    cost = get_cost(empty_indices,
+                                    union(empty_indices, r_sid),
                                     representative_sentences)
-                    min_avg_cost = get_cost(temp_selected_reviews,
-                                            temp_selected_sentences,
-                                            covered) / len(covered)
+                    enum_costs = append(enum_costs, cost)
 
-                if min_avg_cost < selected['min_avg_cost']:
-                    selected['min_avg_cost'] = min_avg_cost
-                    selected['sentence'] = sid
+                tau_i = empty_indices
+                for r_sid in enum_sentences[np.argsort(enum_costs)]:
+                    aid = get_aspect(r_sid)
+                    aspect_cnt = len(intersect(tau_i,
+                                               get_aspect_sentences(aid)))
+                    if aspect_cnt < demands[aid]:
+                        tau_i = union(tau_i, r_sid)
+
+                fixed_representative_sentences = tau_i
+                for aid in aspects[demands > 0]:
+                    aspect_cnt = len(intersect(tau_i,
+                                               get_aspect_sentences(aid)))
+                    if aspect_cnt == demands[aid]:
+                        representative_sentences = \
+                            intersect(non_represented_sentences,
+                                      get_aspect_sentences(aid))
+                        fixed_representative_sentences = \
+                            union(fixed_representative_sentences,
+                                  representative_sentences)
+
+                avg_cost = get_avg_cost(union(empty_indices, rid),
+                                        tau_i,
+                                        fixed_representative_sentences)
+
+                if avg_cost < selected['min_avg_cost']:
+                    selected['min_avg_cost'] = avg_cost
                     selected['review'] = rid
-                    selected['represented'] = covered
+                    selected['sentences'] = tau_i
+                    selected['represented'] = fixed_representative_sentences
+
+                enum_costs = np.empty(0)
+                enum_sentences = empty_indices
+                remaining_representative_sentences = \
+                    diff(non_represented_sentences,
+                         fixed_representative_sentences)
+                for sid in remaining_representative_sentences:
+                    r_cost = get_min_r_cost(tau_i, r_sid)
+                    enum_sentences = append(enum_sentences, r_sid)
+                    enum_costs = append(enum_costs, r_cost)
+
+                covered = fixed_representative_sentences
+                for sid in enum_sentences[np.argsort(enum_costs)]:
+                    covered = union(covered, sid)
+                    avg_cost = get_avg_cost(union(empty_indices, rid),
+                                            tau_i,
+                                            covered)
+
+                    if avg_cost > selected['min_avg_cost']:
+                        break
+                    elif avg_cost < selected['min_avg_cost']:
+                        selected['min_avg_cost'] = avg_cost
+                        selected['review'] = rid
+                        selected['sentences'] = tau_i
+                        selected['represented'] = covered
 
             non_represented_sentences = diff(non_represented_sentences,
                                              selected.get('represented', []))
             selected_sentences = union(selected_sentences,
-                                       selected.get('sentence', []))
+                                       selected.get('sentences', []))
             selected_reviews = union(selected_reviews,
                                      selected.get('review', []))
-            demands[get_aspect(selected.get('sentence'))] -= 1
+            for sid in selected.get('sentences', []):
+                demands[get_aspect(sid)] -= 1
 
         if 'local' in self.strategy and sum(demands) > 0:
             while sum(demands) > 0:
@@ -373,7 +407,7 @@ class GreedySentenceSelector(MIPSentenceSelector):
         reviews = []
         corpus = []
         for _, row in candidates.iterrows():
-            sentences.append(Sentence(row.index, row['id'],
+            sentences.append(Sentence(row['index'], row['id'],
                                       row['aspect'], row['sentence']))
             corpus.append(row['sentence'])
 
