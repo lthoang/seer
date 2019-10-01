@@ -69,11 +69,11 @@ class MTERExplanationGenerator(ExplanationGenerator):
         for each aspect, return the opinion with highest score. For an aspect with demand > 1, get next opinion word in the ranked list
         """
         result = {'demand': demand, 'candidates': candidates}
-        item_opinions = candidates['opinion'].unique().tolist()
+        aspect_opinions = self.preference.aspect_opinions
         explanation = []
         aspects = []
         for aspect, count in demand.items():
-            opinions = self.preference.get_top_k_opinions(user, item, aspect, item_opinions, top_k=count)
+            opinions = self.preference.get_top_k_opinions(user, item, aspect, aspect_opinions[aspect], top_k=count)
             for opinion in opinions:
                 explanation.append(MTER_EXPLANATION_TEMPLATE % (aspect, opinion))
                 aspects.append(aspect)

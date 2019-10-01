@@ -350,6 +350,8 @@ class MTERReader():
         self.opinion2index = load_dict(
             os.path.join(input_path, OPINION_DICT_FILENAME))
         self.index2opinion = {v: k for k, v in self.opinion2index.items()}
+        self.aspect_opinions = load_json(
+            os.path.join(input_path, ASPECT_OPINION_FILENAME))
         self.F_num = max(self.aspect2index.values()) + 1
         self.G1 = load_dense_tensor(os.path.join(input_path, 'G1'))
         self.G2 = load_dense_tensor(os.path.join(input_path, 'G2'))
