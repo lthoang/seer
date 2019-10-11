@@ -39,7 +39,12 @@ def export_comparisons(args):
             try:
                 df = pd.read_csv(result_path)
                 df = df[df['sentences'].notnull()]
+                print(prefix, len(df))
                 df['aspects'] = df['aspects'].apply(lambda x: str(x).split(','))
+                if 'n_selected_sentences' not in df.columns:
+                    df['n_selected_sentences'] = 0
+                if 'n_selected_reviews' not in df.columns:
+                    df['n_selected_reviews'] = 0
                 dfs.append(df)
                 prefixes.append(prefix)
             except EmptyDataError:
@@ -51,7 +56,7 @@ def export_comparisons(args):
     for df in dfs:
         reported_ids = reported_ids.intersection(set(df['id']))
     reported_ids = list(reported_ids)
-
+    print('# reported comparisons:', len(reported_ids))
 
     report = pd.DataFrame(columns=[
         'model',
@@ -72,6 +77,8 @@ def export_comparisons(args):
         'rouge_l/p_score',
         'average',
         'harmean',
+        'n_selected_sentences',
+        'n_selected_reviews',
     ])
     full = pd.DataFrame(data={'id': reported_ids})
     target = target.set_index(['id'])
@@ -108,6 +115,10 @@ def export_comparisons(args):
         full['{} rouge_l/f_score'.format(prefix)] = full['{} rouge'.format(prefix)].apply(lambda x: x['rouge_l/f_score'])
         full['{} rouge_l/r_score'.format(prefix)] = full['{} rouge'.format(prefix)].apply(lambda x: x['rouge_l/r_score'])
         full['{} rouge_l/p_score'.format(prefix)] = full['{} rouge'.format(prefix)].apply(lambda x: x['rouge_l/p_score'])
+
+        full['{} n_selected_sentences'.format(prefix)] = full['id'].map(df['n_selected_sentences'])
+        full['{} n_selected_reviews'.format(prefix)] = full['id'].map(df['n_selected_reviews'])
+
         full = full.drop(['{} bleu_full'.format(prefix), '{} rouge'.format(prefix)], axis=1)
 
         full['{} average'.format(prefix)] = full.apply(
@@ -142,6 +153,8 @@ def export_comparisons(args):
             full['{} rouge_l/p_score'.format(prefix)].mean(),
             full['{} average'.format(prefix)].mean(),
             full['{} harmean'.format(prefix)].mean(),
+            full['{} n_selected_sentences'.format(prefix)].mean(),
+            full['{} n_selected_reviews'.format(prefix)].mean(),
         ]
 
     full.to_csv(os.path.join(args.out, 'seer_comparisons_full.csv'), index=False)
