@@ -28,7 +28,9 @@ DATA_KEYS = [
 class DataLoader():
     sent_counts_filename = SENT_COUNTS_FILENAME
 
-    def __init__(self, path, user2index, item2index, word2count, word2index, aspect2index, opinion2index, aspect_opinions={}, src_aspect_score='aspect_score_efm'):
+    def __init__(self, path, user2index, item2index, word2count, word2index,
+                 aspect2index, opinion2index, aspect_opinions={},
+                 src_aspect_score='aspect_score_efm'):
         self.path = path
         self.user2index = user2index
         self.item2index = item2index
@@ -52,8 +54,8 @@ class DataLoader():
         with open(data_file_path, 'r') as f:
             reader = csv.DictReader(f)
             for row in tqdm(reader, desc='Read data from {} into memory'.format(data_file_path)):
-                data = data_by_sentence_len.setdefault(row['sentence_len'],
-                {key: [] for key in DATA_KEYS})
+                data = data_by_sentence_len.setdefault(
+                    row['sentence_len'], {key: [] for key in DATA_KEYS})
 
                 sent_words = row['sentence'].split()
                 assert(len(sent_words) > 1)
@@ -83,7 +85,8 @@ class DataLoader():
                                np.random.random(1).astype(np.float32) * 4 + 1))  # score range from 1 to 5)
                 data['opinions'].append(row['opinion'])
                 data['opinions_pos'].append(row['opinion_pos'])
-                opinion_w = self.word2index.get(row['opinion'], self.word2index[UNK_TOKEN])
+                opinion_w = self.word2index.get(row['opinion'],
+                                                self.word2index[UNK_TOKEN])
                 data['opinions_w'].append(opinion_w)
                 data['ratings'].append(row['overall'])
         return data_by_sentence_len

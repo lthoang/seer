@@ -18,9 +18,11 @@ from chainer.backends import cuda
 from chainer import reporter, training
 from .model_reader import ModelReader
 from .data_iterator import (SentenceIterator, SentenceDynamicIterator,
-                            SentimentSentenceIterator, SentimentSentenceDynamicIterator)
+                            SentimentSentenceIterator,
+                            SentimentSentenceDynamicIterator)
 from .data_loader import DataLoader
-from ..data_processing.data_preparation import read_and_trim_vocab, get_aspect_opinions
+from ..data_processing.data_preparation import (read_and_trim_vocab, 
+                                                get_aspect_opinions)
 from ..common.random_seed import set_random_seed
 from ..common.defs import *
 from .nn import *
@@ -41,21 +43,22 @@ def parse_arguments():
     parser.add_argument('-e', '--epoch', type=int, default=100,
                         help='Max number of sweeps over the dataset to train')
     parser.add_argument('-p', '--patients', type=int, default=10,
-                        help='Counts to let the early stopping trigger be patient')
+                        help='Early stopping trigger patient count')
     parser.add_argument('-o', '--out', default='result',
                         help='Directory to output the result')
     parser.add_argument('-r', '--resume', default='',
                         help='Resume the training from snapshot')
     parser.add_argument('-m', '--model', default='result/model.params',
-                        help='Model output params file (for resume training only)')
+                        help='Model output params file (for resume training)')
     parser.add_argument('-c', '--context', default='asc2v', choices=[
-                        'c2v', 'ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
+                        'c2v', 'ac2v', 'sc2v', 'asc2v', 'sc2v-mter',
+                        'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas'])
     parser.add_argument('-t', '--trimfreq', default=0, type=int,
                         help='minimum frequency for word in training')
     parser.add_argument('-a', '--alpha', type=float, default=0.99,
-                        help='RMSProp exponential decay rate of the second order moment')
-    parser.add_argument('-lr', '--learning_rate', type=float,
-                        default=0.001, help='Initial learning rate for RMSprop')
+                        help='RMSprop exponential decay rate')
+    parser.add_argument('-lr', '--learning_rate', type=float, default=0.001,
+                        help='Initial learning rate for RMSprop')
     parser.add_argument('-mr', '--min_learning_rate',
                         type=float, default=1e-8, help='Minimum learning rate')
     parser.add_argument('-sl', '--schedule_lr',
@@ -63,11 +66,12 @@ def parse_arguments():
     parser.add_argument('-ss', '--stepsize', type=int,
                         default=5, help='Step size')
     parser.add_argument('-bs', '--begin_step', type=int, default=0,
-                        help='Begin step size with equal learning rate as first step')
+                        help='Begin step size with initial learning rate')
     parser.add_argument('-lr_reduce', '--lr_reduce', type=float,
-                        default=0.1, help='Custom adaptive learning rate reduce factor')
+                        default=0.1,
+                        help='Custom adaptive learning rate reduce factor')
     parser.add_argument('-gc', '--grad_clip', default=None, type=float,
-                        help='if specified, clip l2 of the gradient to this value')
+                        help='if specified, clip gradient l2 to this value')
     parser.add_argument('-np', '--ns_power', default=0.75,
                         type=float, help='Negative sampling power')
     parser.add_argument('-do', '--dropout', default=0.0,
@@ -93,8 +97,10 @@ def parse_arguments():
     return args
 
 
-def schedule_optimizer_value(epoch_list, value_list, optimizer_name='main', attr_name='lr'):
-    """Set optimizer's hyperparameter according to value_list, scheduled on epoch_list. 
+def schedule_optimizer_value(epoch_list, value_list,
+                             optimizer_name='main', attr_name='lr'):
+    """Set optimizer's hyperparameter according to value_list,
+    scheduled on epoch_list.
 
     Example usage:
     trainer.extend(schedule_optimizer_value([2, 4, 7], [0.008, 0.006, 0.002]))
@@ -133,7 +139,8 @@ def convert(batch, device):
     return converted
 
 
-def export_params(args, user2index, item2index, word2count, word2index, aspect2index, opinion2index, aspect_opinions):
+def export_params(args, user2index, item2index, word2count, word2index,
+                  aspect2index, opinion2index, aspect_opinions):
     save_count(word2count, os.path.join(args.out, SC_WORD_COUNTS_FILENAME))
     save_dict(user2index, os.path.join(args.out, USER_DICT_FILENAME))
     save_dict(item2index, os.path.join(args.out, ITEM_DICT_FILENAME))
@@ -141,7 +148,8 @@ def export_params(args, user2index, item2index, word2count, word2index, aspect2i
     save_dict(aspect2index, os.path.join(args.out, SC_ASPECT_DICT_FILENAME))
     save_dict(opinion2index, os.path.join(args.out, SC_OPINION_DICT_FILENAME))
     dump_json(aspect_opinions, os.path.join(args.out, ASPECT_OPINION_FILENAME))
-    with open('{}.params'.format(os.path.join(args.out, MODEL_FILENAME)), 'w') as f:
+    file_path = '{}.params'.format(os.path.join(args.out, MODEL_FILENAME))
+    with open(file_path, 'w') as f:
         f.write('model_filename\t{}\n'.format(MODEL_FILENAME))
         f.write('model_type\t{}\n'.format(args.context))
         f.write('unit\t{}\n'.format(args.unit))
@@ -162,7 +170,8 @@ def get_dataset_iterator(context, data_loader, batchsize):
     if context in ['c2v']:
         train_iter = SentenceDynamicIterator(data_loader, batchsize, True)
         val_iter = SentenceIterator(val_data, batchsize, False)
-    elif context in ['ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v', 'c2vas']:
+    elif context in ['ac2v', 'sc2v', 'asc2v', 'sc2v-mter', 'asc2v-mter',
+                     'aoc2v', 'rasc2v', 'c2vas']:
         train_iter = SentimentSentenceDynamicIterator(
             context, data_loader, batchsize, True)
         val_iter = SentimentSentenceIterator(
@@ -179,8 +188,6 @@ def get_context_model(args, data_loader):
         n_vocab = data_loader.n_vocab
         if args.context in ['sc2v', 'sc2v-mter']:
             n_aspect = 1
-        elif args.context in ['uiasc2v']:
-            n_aspect = data_loader.n_user + data_loader.n_item + data_loader.n_aspect
         else:
             n_aspect = data_loader.n_aspect
         context_word_units = args.unit
@@ -192,13 +199,21 @@ def get_context_model(args, data_loader):
         loss_func.W.data[...] = 0
         if args.context == 'c2v':
             model = Context2Vec(args.gpu, n_vocab, context_word_units,
-                                lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
-        elif args.context in ['ac2v', 'sc2v', 'asc2v', 'uiasc2v', 'sc2v-mter', 'asc2v-mter', 'aoc2v', 'rasc2v']:
-            model = AspectSentiContext2Vec(args.gpu, n_vocab, n_aspect, context_word_units,
-                                           lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+                                lstm_hidden_units, target_word_units,
+                                loss_func, True, args.dropout)
+        elif args.context in ['ac2v', 'sc2v', 'asc2v', 'sc2v-mter',
+                              'asc2v-mter', 'aoc2v', 'rasc2v']:
+            model = AspectSentiContext2Vec(args.gpu, n_vocab, n_aspect,
+                                           context_word_units,
+                                           lstm_hidden_units,
+                                           target_word_units,
+                                           loss_func, True, args.dropout)
         elif args.context in ['c2vas']:
-            model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect, context_word_units,
-                                           lstm_hidden_units, target_word_units, loss_func, True, args.dropout)
+            model = Context2VecAspectSenti(args.gpu, n_vocab, n_aspect,
+                                           context_word_units,
+                                           lstm_hidden_units,
+                                           target_word_units,
+                                           loss_func, True, args.dropout)
     return model
 
 
@@ -213,18 +228,21 @@ def train(args):
 
     user2index = load_dict(os.path.join(args.indir, USER_DICT_FILENAME))
     item2index = load_dict(os.path.join(args.indir, ITEM_DICT_FILENAME))
-    trimmed_word2count, word2index, aspect2index, opinion2index = read_and_trim_vocab(
-        args.indir, args.trimfreq)
+    (trimmed_word2count, word2index, aspect2index,
+     opinion2index) = read_and_trim_vocab(args.indir, args.trimfreq)
     aspect_opinions = get_aspect_opinions(
         os.path.join(args.indir, TRAIN_FILENAME))
 
     export_params(args, user2index, item2index, trimmed_word2count,
                   word2index, aspect2index, opinion2index, aspect_opinions)
 
-    src_aspect_score = SOURCE_ASPECT_SCORE[args.context] if args.context in SOURCE_ASPECT_SCORE else 'aspect_score_efm'
+    src_aspect_score = SOURCE_ASPECT_SCORE.get(args.context,
+                                               'aspect_score_efm')
 
-    data_loader = DataLoader(args.indir, user2index, item2index, trimmed_word2count,
-                             word2index, aspect2index, opinion2index, aspect_opinions, src_aspect_score)
+    data_loader = DataLoader(args.indir, user2index, item2index,
+                             trimmed_word2count, word2index,
+                             aspect2index, opinion2index,
+                             aspect_opinions, src_aspect_score)
 
     train_iter, val_iter = get_dataset_iterator(
         args.context, data_loader, args.batchsize)
@@ -245,7 +263,8 @@ def train(args):
     updater = training.updaters.StandardUpdater(
         train_iter, optimizer, converter=convert, device=args.gpu)
     early_stop = triggers.EarlyStoppingTrigger(
-        monitor='validation/main/loss', patients=args.patients, max_trigger=(args.epoch, 'epoch'))
+        monitor='validation/main/loss', patients=args.patients,
+        max_trigger=(args.epoch, 'epoch'))
     trainer = training.Trainer(updater, stop_trigger=early_stop, out=args.out)
     trainer.extend(extensions.Evaluator(
         val_iter, model, converter=convert, device=args.gpu))
@@ -253,7 +272,8 @@ def train(args):
     trainer.extend(extensions.PrintReport(
         ['epoch', 'main/loss', 'validation/main/loss', 'lr', 'elapsed_time']))
     trainer.extend(extensions.PlotReport(
-        ['main/loss', 'validation/main/loss'], x_key='epoch', file_name='loss.png'))
+        ['main/loss', 'validation/main/loss'],
+        x_key='epoch', file_name='loss.png'))
     trainer.extend(extensions.ProgressBar())
     trainer.extend(extensions.snapshot_object(model, MODEL_FILENAME),
                    trigger=triggers.MinValueTrigger('validation/main/loss'))
@@ -262,7 +282,8 @@ def train(args):
     if args.optimizer in ['rmsprop']:
         if args.schedule_lr:
             epoch_list = np.array(
-                [i for i in range(1, int(args.epoch / args.stepsize) + 1)]).astype(np.int32)
+                [i for i in range(1, int(args.epoch / args.stepsize) + 1)]
+                ).astype(np.int32)
             value_list = args.learning_rate * args.lr_reduce ** epoch_list
             value_list[value_list <
                        args.min_learning_rate] = args.min_learning_rate

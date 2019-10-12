@@ -25,7 +25,7 @@ def parse_arguments():
     parser.add_argument('-g', '--gpu', default=-1,
                         type=int, help='GPU device ID')
     parser.add_argument('-m', '--model',
-                        default='result/model.params', help='Model info filename')
+                        default='result/model.params')
     parser.add_argument('-o', '--out', default='result',
                         help='Output result directory')
     parser.add_argument('-b', '--batchsize', type=int, default=100,
@@ -34,11 +34,14 @@ def parse_arguments():
     parser.add_argument('-r', '--recall_at', default='1,3,5,10,20,30,50,100')
     parser.add_argument('-s', '--strategy',
                         default='word',
-                        choices=['word', 'synonym', 'aspect-opinion', 'aspect-opinion-synonym',
-                                 'word-expand', 'synonym-expand',
-                                 'aspect-opinion-expand', 'aspect-opinion-synonym-expand',
-                                 'aspect-opinion-expand-within-opinions',
-                                 'aspect-opinion-synonym-expand-within-opinions'])
+                        choices=[
+                            'word', 'synonym', 'aspect-opinion',
+                            'aspect-opinion-synonym',
+                            'word-expand', 'synonym-expand',
+                            'aspect-opinion-expand',
+                            'aspect-opinion-synonym-expand',
+                            'aspect-opinion-expand-within-opinions',
+                            'aspect-opinion-synonym-expand-within-opinions'])
     parser.add_argument('-ek', '--expand_top_k', type=int, default=5)
     parser.add_argument('-rs', '--random_seed', type=int,
                         default=None, help='Random seed value')
@@ -78,7 +81,7 @@ def get_results(rankings, recall_at=[1, 3, 5, 10]):
 
 
 def getTopKSimilarWordsInSpace(word, w, word2index, index2word, top_k):
-    word_index = word2index[word] if word in word2index else word2index['<UNK>']
+    word_index = word2index.get(word, word2index['<UNK>'])
     similarity = w.dot(w[word_index])
     similarWords = set()
     for i in (-similarity).argsort():
@@ -107,7 +110,9 @@ def getCandidates(aspect, model_reader, strategy, top_k):
                 topKSimilarWordsInSpace = getTopKSimilarWordsInSpace(
                     candidate, w, word2index, index2word, top_k)
                 expand_candidates |= set(
-                    [candidate for candidate in topKSimilarWordsInSpace if candidate in opinion2index])
+                    [candidate
+                     for candidate in topKSimilarWordsInSpace
+                     if candidate in opinion2index])
             else:
                 expand_candidates |= getTopKSimilarWordsInSpace(
                     candidate, w, word2index, index2word, top_k)
@@ -129,8 +134,9 @@ def getCandidatesByAspect(model_reader, strategy, expand_top_k):
     if strategy.startswith(('word', 'synonym')):
         candidates = [word2index[w] for w in opinions if w in word2index]
     else:
-        candidates = {word2index[w]: getCandidateIds(
-            w, model_reader, strategy, expand_top_k) for w in aspects if w in word2index}
+        candidates = {word2index[w]: getCandidateIds(w, model_reader,
+                                                     strategy, expand_top_k)
+                      for w in aspects if w in word2index}
     return candidates
 
 
@@ -150,7 +156,9 @@ def getTargetWordIds(targetWord, strategy, word2index):
 def getTargets(model_reader, strategy):
     word2index = model_reader.word2index
     opinions = model_reader.opinion2index.keys()
-    return {word2index[targetWord]: getTargetWordIds(targetWord, strategy, word2index) for targetWord in opinions}
+    return {word2index[targetWord]: getTargetWordIds(targetWord,
+                                                     strategy, word2index)
+            for targetWord in opinions}
 
 
 def rank(batch, model_reader, candidates, targets, top_k, gpu):
@@ -167,8 +175,6 @@ def rank(batch, model_reader, candidates, targets, top_k, gpu):
         x += (batch['aspect_senti'],)
     elif model_type in ['rasc2v']:
         x += (batch['random_aspect_senti'],)
-    elif model_type in ['uiasc2v']:
-        x += (batch['uias_vec'],)
     context_v = cuda.to_cpu(model_reader.model.get_context_vector(x))
     ground_truth = [targets[i] for i in batch['opinions_w']]
 
@@ -178,8 +184,9 @@ def rank(batch, model_reader, candidates, targets, top_k, gpu):
         similarity = cosine_similarity(context_v, w)
         ranked_candidates = np.array(candidates).take((-similarity).argsort())
         for target, ranked in zip(ground_truth, ranked_candidates):
-            rankings.append(min([ranked.tolist().index(
-                k) + 1 for k in target if k in ranked] + [max(ranked) + 10000]))
+            rankings.append(min([ranked.tolist().index(k) + 1
+                                 for k in target
+                                 if k in ranked] + [max(ranked) + 10000]))
     else:
         # TODO: implement for other strategy
         pass
@@ -200,8 +207,13 @@ def evaluate(args):
     recall_at = [int(k) for k in args.recall_at.split(',')]
     model_reader = ModelReader(args.model, args.gpu)
 
-    data_loader = DataLoader('', model_reader.user2index, model_reader.item2index, {}, model_reader.word2index,
-                             model_reader.aspect2index, model_reader.opinion2index, model_reader.aspect_opinions, model_reader.src_aspect_score)
+    data_loader = DataLoader('', model_reader.user2index,
+                             model_reader.item2index, {},
+                             model_reader.word2index,
+                             model_reader.aspect2index,
+                             model_reader.opinion2index,
+                             model_reader.aspect_opinions,
+                             model_reader.src_aspect_score)
     test_data = data_loader.get_data(args.input)
     data_iter = DataIterator(test_data, args.batchsize, False)
 
