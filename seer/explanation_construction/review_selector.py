@@ -1,22 +1,11 @@
 from .explanation_generator import ExplanationGenerator
 from ..utils import *
 from ..common.defs import *
-from ..base_model.efm import EFMReader
-from ..base_model.mter import MTERReader
 from .evaluate import coverage_ratio
 from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.feature_extraction.text import TfidfVectorizer
-from itertools import chain, combinations
 from collections import Counter, OrderedDict
-from tqdm import tqdm
-import os
-import csv
-import sys
 import time
-import argparse
-import pandas as pd
 import numpy as np
-import multiprocessing as mp
 from collections import namedtuple
 
 

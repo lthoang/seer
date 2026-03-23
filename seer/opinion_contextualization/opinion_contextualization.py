@@ -27,7 +27,7 @@ def parse_arguments():
 class OpinionContextualizer():
     def __init__(self, model_path, preference, strategy='', verbose=False):
         self.model_reader = ModelReader(model_path, -1)
-        assert 'asc2v' in self.model_reader.params['model_type']
+        # assert 'asc2v' in self.model_reader.params['model_type']
         opinion2index = self.model_reader.opinion2index
         self.word2index = self.model_reader.word2index
         self.aspect2index = self.model_reader.aspect2index
@@ -60,10 +60,13 @@ class OpinionContextualizer():
         aspect_index = self.aspect2index.get(
             aspect, self.aspect2index['<UNK>'])
         aspect1hot = to_one_hot(aspect_index, self.n_aspect)
-        score = self.preference.get_aspect_score(user, item, aspect)
+        score = self.preference.get_aspect_score(user, item, aspect) if self.model_reader.params['model_type'] == 'asc2v' else to_one_hot(np.random.choice(self.n_aspect),
+                               self.n_aspect,
+                               np.random.random(1).astype(np.float32) * 4 + 1)
         sentence_v = [self.word2index.get(word, self.word2index['<UNK>'])
                       for word in sentence]
-        x = ([sentence_v], [opinion_position], [aspect1hot * score])
+        x = ([sentence_v], [opinion_position], [aspect1hot * score]) if 'asc2v' in self.model_reader.params['model_type'] else \
+            ([sentence_v], [opinion_position])
         similarity = cosine_similarity(
             self.model_reader.model.get_context_vector(x),
             self.w_candidates).reshape(len(self.candidates))

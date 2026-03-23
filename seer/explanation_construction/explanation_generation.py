@@ -1,14 +1,14 @@
 from ..utils import array2string
 from ..base_model.efm import EFMReader
 from ..base_model.mter import MTERReader
-from ..base_model import sse
-from ..base_model import esim
+# from ..base_model import sse
+# from ..base_model import esim
 from ..opinion_contextualization.opinion_contextualization import OpinionContextualizer, contextualize
 from ..common.random_seed import set_random_seed
-from .sentence_pair_model import SSESentencePair, ESIMSentencePair, TfIdfSentencePair
+from .sentence_pair_model import TfIdfSentencePair
 from collections import Counter
 from tqdm import tqdm
-from summa import summarizer
+# from summa import summarizer
 import os
 import csv
 import sys

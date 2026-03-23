@@ -3,17 +3,17 @@ from __future__ import print_function
 from __future__ import division
 from __future__ import absolute_import
 from builtins import *  # NOQA
-from future import standard_library
-standard_library.install_aliases()  # NOQA
+# from future import standard_library
+# standard_library.install_aliases()  # NOQA
 
 import os
 import random
 
-import chainer
 import numpy as np
 
 
 def set_random_seed(seed, gpus=()):
+    import chainer
     """Set a given random seed to ChainerRL's random sources.
     This function sets a given random seed to random sources that ChainerRL
     depends on so that ChainerRL can be deterministic. It is not responsible

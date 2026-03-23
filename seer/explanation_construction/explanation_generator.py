@@ -1,5 +1,5 @@
 from ..base_model.efm import EFMReader
-from ..base_model.mter import MTERReader
+# from ..base_model.mter import MTERReader
 
 
 EFM_EXPLANATION_TEMPLATE = 'You might be interested in %s , on which this product performs %s'

@@ -4,11 +4,11 @@ from itertools import combinations
 from collections import namedtuple
 
 from sklearn.metrics.pairwise import cosine_similarity
-from summa import summarizer
+# from summa import summarizer
 
 from .explanation_generator import ExplanationGenerator
-from .uflp_ext import (Company, Customer, Facility,
-                       FacilityTypeDemand, solve_uflp_ext)
+from .seer_ilp import (Company, Customer, Facility,
+                       FacilityTypeDemand, solve_seer_ilp)
 
 
 Sentence = namedtuple('Sentence', ('name', 'review', 'aspect', 'text'))
@@ -58,11 +58,14 @@ class TextRankSentenceSelector(SentenceSelector):
 
 class MIPSentenceSelector(SentenceSelector):
     def __init__(self, coherence_manager, sentence_pair_model,
-                 alpha=0.5, strategy='mip-efm', verbose=False):
+                 alpha=1, beta=1, strategy='mip-efm', verbose=False):
         super().__init__(verbose)
-        if alpha > 1 or alpha < 0:
-            raise ValueError('alpha must be in the range of [0.0, 1.0]')
+        if alpha < 0:
+            raise ValueError('alpha must be >= 0')
+        if beta < 0:
+            raise ValueError('beta must be >= 0')
         self.alpha = alpha
+        self.beta = beta
         self.coherence_manager = coherence_manager
         self.sentence_pair_model = sentence_pair_model
         self.strategy = strategy
@@ -93,7 +96,9 @@ class MIPSentenceSelector(SentenceSelector):
         '''
         Number of customers = number of facilities
         '''
-        corpus = [facility.content for facility in facilities]
+        item_sentences = [facility.content for facility in facilities]
+        user_sentences = []
+        corpus = item_sentences + user_sentences
         type2ids = {}
         for idx, facitity in enumerate(facilities):
             ids = type2ids.setdefault(facitity.type, [])
@@ -114,7 +119,7 @@ class MIPSentenceSelector(SentenceSelector):
                  user, item, candidates, demand)
             log_verbose = 'Normal' if self.verbose else 'Quiet'
             solution, selectedFacilities, selectedCompanies = \
-                solve_uflp_ext(companies, facilities, customers,
+                solve_seer_ilp(companies, facilities, customers,
                                facilityDemands, costs, self.alpha, log_verbose)
 
             result['selected_aspects'] = [facilities[i].type
